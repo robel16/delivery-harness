@@ -7,17 +7,25 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 
 
 def _extract_result(res: Any) -> Any:
-    """Convert a FastMCP CallToolResult into a Python dict/str."""
+    """Convert a FastMCP CallToolResult into a Python dict/str, unwrapping {ok, data, error}."""
+    parsed = None
     if hasattr(res, "data") and res.data is not None:
-        return res.data
-    content = getattr(res, "content", None) or [] # type: ignore
-    if content and hasattr(content[0], "text"):
-        text = content[0].text
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            return text
-    return res
+        parsed = res.data
+    else:
+        content = getattr(res, "content", None) or []  # type: ignore
+        if content and hasattr(content[0], "text"):
+            text = content[0].text
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                return text
+
+    if isinstance(parsed, dict) and "ok" in parsed and "data" in parsed:
+        if not parsed.get("ok") and parsed.get("error"):
+            raise RuntimeError(f"World error: {parsed['error']}")
+        return parsed["data"]
+
+    return parsed if parsed is not None else res
 
 
 class WorldClient:
@@ -42,17 +50,21 @@ class WorldClient:
                 {
                     "name": t.name,
                     "description": t.description or "",
-                    "inputSchema": t.inputSchema,
+                    "inputSchema": getattr(t, "input_schema", None) or getattr(t, "inputSchema", None),
                 }
                 for t in tools
             ]
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.5, max=4))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.5, max=3), reraise=True)
     async def call(self, tool_name: str, arguments: dict[str, Any] | None = None) -> Any:
         """Call any world or scenario service tool with automatic retry on transient errors."""
-        async with self._client() as client:
-            res = await client.call_tool(tool_name, arguments or {})
-            return _extract_result(res)
+        try:
+            async with self._client() as client:
+                res = await client.call_tool(tool_name, arguments or {})
+                return _extract_result(res)
+        except Exception as exc:
+            print(f"[world] {tool_name}({list((arguments or {}).keys())}) failed: {exc}")
+            raise
 
     async def view(self) -> Any:
         """Inspect virtual time, personas you can ask, and available actions."""

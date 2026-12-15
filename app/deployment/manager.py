@@ -16,9 +16,15 @@ class DeploymentManager:
         version: str,
         world: dict[str, Any],
         model_gateway: dict[str, Any] | None = None,
+        tool_schemas: dict[str, Any] | None = None,
     ) -> HaldenTrailApp:
         app_client = WorldClient(mcp_url=world["mcp_url"], token=world["app_token"])
-        new_app = HaldenTrailApp(app_client=app_client, version=version, model_gateway=model_gateway)
+        new_app = HaldenTrailApp(
+            app_client=app_client,
+            version=version,
+            model_gateway=model_gateway,
+            tool_schemas=tool_schemas,
+        )
 
         # Blue-green state handoff: preserve pending & executed approvals across versions
         old_app = self.live_apps.get(product_id)

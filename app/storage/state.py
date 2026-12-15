@@ -16,12 +16,14 @@ class OrderRecord:
      state: str = "queued"      # queued | discovering | building | testing | deploying | live | failed
      stage: str = "init"
      note: str = ""
-     release: dict[str, Any] | None = None
+     release: str | None = None
 
 class HarnessState:
     def __init__(self):
         self.orders: dict[str, OrderRecord] = {}
+        self.order_responses: dict[str, dict[str, Any]] = {}
         self.deliveries: dict[str, dict[str, Any]] = {}
+        self.webhook_results: dict[str, dict[str, Any]] = {}
         self.active_versions: dict[str, str] = {}  # product_id -> version (e.g. "v1")
         self._delivery_locks: dict[str, asyncio.Lock] = {}
         self._order_lock = asyncio.Lock()
