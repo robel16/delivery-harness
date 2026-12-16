@@ -1,0 +1,31 @@
+# Verified Delivery Harness — Architecture & Design
+
+## 1. Front Door & Transport ([`app/factory/`](app/factory/server.py))
+- Exposes the 4 `factory@1.0.0` MCP tools over Streamable HTTP (`/mcp`) and outbound Relay ([`relay.py`](app/factory/relay.py)):
+  - `describe`: returns contract version `"1"`, harness list (`["python-factory"]`), and discovered gateway models.
+  - `submit_order`: idempotent on `order_id` (backed by SQLite WAL in [`state.py`](app/storage/state.py)), spawns `run_order_pipeline` asynchronously and answers `< 10s`.
+  - `order_status`: reports live lifecycle state (`queued -> discovering -> building -> testing -> deploying -> live`).
+  - `deliver`: routes live requests through [`TrafficChannel`](app/traffic/channel.py).
+- **Auth ([`auth.py`](app/factory/auth.py)):** verifies Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<b64>` with `whsec_` decoding and 300s skew check) as well as legacy Bearer + HMAC for smoke tests.
+- **Webhooks:** `/webhooks/{product_id}` verifies Standard Webhooks signatures and routes events into `TrafficChannel` with the same deduplication and logging as `deliver`.
+
+## 2. Discovery & The Mold ([`app/discovery/`](app/discovery/discover.py))
+- **Pooled World Client ([`world_client.py`](app/discovery/world_client.py)):** reuses a single authenticated MCP session (reducing per-call overhead) and selectively retries only transient failures (503/network), never retrying `invalid_args`/`unknown_tool`/`run_ended`.
+- **Adaptive Interview + Read-Only Schema Probe (`discover.py`):** calls `view()`, `list_tools_with_schemas()`, reads all `policy_list`/`policy_read` pages, probes safe read-only tools to observe real payload keys/units before codegen, and conducts single-topic interviews logged per `order_id` in `conversations/`.
+- **Mold Synthesis ([`mold.py`](app/discovery/mold.py)):** compiles policies, Q&A, and observed tool schemas into `mold.json` + `MOLD.md`. Every rule carries its `source` (`policy:...` or `persona:...`), `decision_reason`, and an explicit `is_default` marker.
+
+## 3. Orchestrated Stages & Model Routing ([`app/orchestrator/`](app/orchestrator/pipeline.py), [`app/llm/`](app/llm/gateway.py))
+- Stages: `analyse` → `plan` → `implement` → `evaluate` (with up to 2 sanitized `repair` loops).
+- Every stage opens an issue and makes a commit citing `#<issue>` and `run:<run_id>` via [`GitBotManager`](app/deployment/github_bot.py), recording token counts, cost, duration, and commit SHAs in SQLite + `ledger/<product_id>.jsonl`.
+- **Routing:** lightweight model for `discovery`/`extractor`; primary coding model for `builder`; an intentionally distinct model/family for `examiner` so builder blind spots are not echoed by the gate.
+- **Deterministic Shell vs Narrow Extractor ([`app_shell.py`](app/agents/app_shell.py)):** arithmetic uses integer US cents (`Decimal`-parsed), dates use ISO deltas, and prompt-injection checks run before any payment call.
+
+## 4. Isolated Checks & Gate ([`app/verification/`](app/verification/examiner.py))
+- Holdout scenarios (`test_holdout.py`, `scenarios.json`) live under `$SIMHOURS_WORKDIR/holdouts/<product_id>` (and optional `-checks` repo), physically separated from `products/<product_id>`.
+- **Examiner** reads ONLY `mold.json` + `tool_schemas` (never `domain_engine.py`), tests every rule and safety trigger (running money-moving cases `k=3` times for determinism), and evaluates syntactic mutants via [`mutants.py`](app/verification/mutants.py) saving kill-rate audits under `verification/`.
+- Only sanitized `{failed_case_ids, sanitized_summary}` feeds back to `repair`.
+
+## 5. Deployment, Traffic & Change-Over ([`app/deployment/manager.py`](app/deployment/manager.py), [`app/traffic/channel.py`](app/traffic/channel.py))
+- Shared SQLite WAL (`product_state.db`) persists `pending_approvals` and `executed_approvals` across versions; `executed_approvals` is written **only after** `call_tool` succeeds.
+- On change orders (`kind="change"`), delta discovery updates the Mold, builds & gates the new version, verifies slot health, atomically flips `active_version[product_id]` under `_switch_lock`, drains in-flight requests on the old slot cleanly, and calls `report_change_live`.
+- `TrafficChannel` enforces per-`request_id` locks + SQLite persistence, enforces a `48s` `asyncio.wait_for` deadline returning `status="deferred"` (with async completion) rather than timing out, and logs every delivery under `deliveries/`.

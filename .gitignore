@@ -4,6 +4,11 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.pytest_tmp/
+*.db
+*.db-shm
+*.db-wal
 products/
+holdouts/
 suggestion/
 *.log

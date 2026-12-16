@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import inspect
 import os
@@ -36,13 +38,20 @@ async def _dispatch_item(item: dict[str, Any]) -> dict[str, Any]:
     if tool_name == "health":
         result: dict[str, Any] = {"ok": True}
     elif item.get("kind") == "webhook" or (not tool_name and "type" in args):
-        # Outbound webhook from world (e.g., approval.decided, refund.settled)
-        event_type = args.get("type") or item.get("type") or ""
+        # Route outbound world webhooks through deliver() so locking, persistence & delivery logs apply.
+        event_type = str(args.get("type") or item.get("type") or "")
         event_data = args.get("data") or item.get("data") or args
-        v_now = args.get("timestamp") or item.get("sent_at") or ""
+        v_now = str(args.get("timestamp") or item.get("sent_at") or "")
+        wh_key = str(webhook_id or item.get("message_id") or "")
         handled_by = []
-        for pid, live_app in deployer.live_apps.items():
-            out = await live_app.handle_delivery(event_type, v_now, event_data)
+        for pid in list(deployer.live_apps.keys()):
+            out = await deliver(
+                product_id=pid,
+                request_id=f"wh:{wh_key}:{pid}" if wh_key else f"wh:{pid}:{event_type}",
+                kind=event_type,
+                virtual_now=v_now,
+                payload=event_data if isinstance(event_data, dict) else {"value": event_data},
+            )
             handled_by.append({"product_id": pid, **out})
         result = {"received": True, "event_type": event_type, "handled_by": handled_by}
     elif tool_name in TOOL_HANDLERS:
@@ -57,7 +66,7 @@ async def _dispatch_item(item: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Unsupported tool: {tool_name}")
 
     if webhook_id:
-        state.webhook_results[webhook_id] = result
+        state.save_webhook(str(webhook_id), result)
     return result
 
 
@@ -73,6 +82,7 @@ async def _handle_and_reply(client: Client, item: dict[str, Any]) -> None:
         print(f"[relay] -> replied ok for {tool_name} ({msg_id})")
     except Exception as exc:
         import traceback
+
         traceback.print_exc()
         print(f"[relay] !! error handling {tool_name}: {exc}")
         try:
