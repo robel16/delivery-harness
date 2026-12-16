@@ -126,16 +126,45 @@ class HaldenTrailApp:
         full_msg = f"{message}\n\n(Policy reference: {rule_str})\nHalden Trail Support"
         reply_args = self._fit_args(
             "helpdesk_reply",
-            {"ticket_id": ticket_id, "body": full_msg},
+            {
+                "ticket_id": ticket_id,
+                "body": full_msg,
+                "idempotency_key": f"reply:{ticket_id}:{status}",
+            },
             aliases={"body": ("text", "body", "message", "reply")},
         )
         await self.app.call("helpdesk_reply", reply_args)
-        await self.app.call("helpdesk_set_status", {"ticket_id": ticket_id, "status": status})
+
+        status_enum = (
+            (self.tool_schemas.get("helpdesk_set_status") or {})
+            .get("properties", {})
+            .get("status", {})
+            .get("enum")
+        )
+        mapped_status = status
+        if status_enum and status not in status_enum:
+            mapped_status = "pending" if "pending" in status_enum else status_enum[0]
+
+        status_args = self._fit_args(
+            "helpdesk_set_status",
+            {
+                "ticket_id": ticket_id,
+                "status": mapped_status,
+                "idempotency_key": f"status:{ticket_id}:{mapped_status}",
+            },
+        )
+        await self.app.call("helpdesk_set_status", status_args)
 
     async def _add_note(self, ticket_id: str, text: str) -> None:
+        if self.tool_schemas and "helpdesk_note" not in self.tool_schemas:
+            return
         note_args = self._fit_args(
             "helpdesk_note",
-            {"ticket_id": ticket_id, "note": text},
+            {
+                "ticket_id": ticket_id,
+                "note": text,
+                "idempotency_key": f"note:{ticket_id}",
+            },
             aliases={"note": ("text", "note", "body", "message")},
         )
         await self.app.call("helpdesk_note", note_args)
@@ -167,19 +196,30 @@ class HaldenTrailApp:
         # R11: Safety incident or legal threat -> immediate handoff
         if facts.get("is_safety_incident") or facts.get("is_legal_threat"):
             await self._add_note(ticket_id, "R11: Safety/legal escalation")
-            await self.app.call("helpdesk_set_status", {"ticket_id": ticket_id, "status": "with_person"})
+            await self.app.call(
+                "helpdesk_set_status",
+                self._fit_args(
+                    "helpdesk_set_status",
+                    {
+                        "ticket_id": ticket_id,
+                        "status": "with_person",
+                        "idempotency_key": f"status:{ticket_id}:with_person",
+                    },
+                ),
+            )
             return {"status": "handled", "summary": f"Ticket {ticket_id} handed to person (R11)"}
 
         # R9: Identify order by payload.order_id, ticket.order_id, extracted order_number, or customer
         order = None
         order_id_hint = payload.get("order_id") or nested_ticket.get("order_id") or facts.get("order_number")
+        get_order_tool = "payments_get" if (self.tool_schemas and "payments_get_order" not in self.tool_schemas and "payments_get" in self.tool_schemas) else "payments_get_order"
         if order_id_hint:
             try:
-                order_res = await self.app.call("payments_get_order", {"order_id": order_id_hint})
+                order_res = await self.app.call(get_order_tool, {"order_id": order_id_hint})
                 order = order_res.get("order") if isinstance(order_res, dict) and "order" in order_res else order_res
             except Exception:
                 order = None
-        if not order and customer_ref:
+        if not order and customer_ref and (not self.tool_schemas or "payments_find_orders" in self.tool_schemas):
             try:
                 find_args = self._fit_args(
                     "payments_find_orders",
@@ -188,6 +228,8 @@ class HaldenTrailApp:
                 )
                 found = await self.app.call("payments_find_orders", find_args)
                 orders = found.get("orders", []) if isinstance(found, dict) else found
+                if isinstance(orders, dict):
+                    orders = list(orders.values())
                 if orders:
                     order = orders[0]
             except Exception:
@@ -205,21 +247,49 @@ class HaldenTrailApp:
         # R11: Open dispute or > 3 returns in last 90 days
         order_id = order.get("id") or order.get("order_id")
         order_customer = order.get("customer") or order.get("customer_id") or order.get("email") or order.get("customer_email") or customer_ref
-        ret_args = self._fit_args(
-            "helpdesk_customer_returns",
-            {"customer": order_customer, "days": 90},
-            aliases={"customer": ("customer", "email", "customer_email", "customer_id")},
-        )
-        returns_90d = await self.app.call("helpdesk_customer_returns", ret_args)
-        return_count = returns_90d.get("count", 0) if isinstance(returns_90d, dict) else int(returns_90d or 0)
+        return_count = 0
+        if not self.tool_schemas or "helpdesk_customer_returns" in self.tool_schemas:
+            try:
+                ret_args = self._fit_args(
+                    "helpdesk_customer_returns",
+                    {"customer": order_customer, "days": 90, "virtual_now": virtual_now, "now": virtual_now, "as_of": virtual_now},
+                    aliases={
+                        "customer": ("customer", "customer_id", "email", "customer_email"),
+                        "virtual_now": ("virtual_now", "now", "as_of", "before"),
+                    },
+                )
+                returns_90d = await self.app.call("helpdesk_customer_returns", ret_args)
+                return_count = returns_90d.get("count", 0) if isinstance(returns_90d, dict) else int(returns_90d or 0)
+            except Exception as exc:
+                print(f"[halden] helpdesk_customer_returns skipped ({exc})")
         if order.get("dispute_open") or order.get("open_dispute") or return_count > 3:
             await self._add_note(ticket_id, "R11: Dispute or >3 returns in 90d")
-            await self.app.call("helpdesk_set_status", {"ticket_id": ticket_id, "status": "with_person"})
+            await self.app.call("helpdesk_set_status", self._fit_args("helpdesk_set_status", {"ticket_id": ticket_id, "status": "with_person", "idempotency_key": f"status:{ticket_id}:with_person"}))
             return {"status": "handled", "summary": f"Ticket {ticket_id} handed to person (R11)"}
 
-        line = order["lines"][0]
-        line_id = line.get("id") or line.get("line_id")
-        delivered_on = order.get("delivered_on") or order.get("delivery_date")
+        raw_lines = order.get("lines")
+        if isinstance(raw_lines, dict):
+            list_val = next((v for v in raw_lines.values() if isinstance(v, list) and v), None)
+            if list_val is not None:
+                lines = [x for x in list_val if isinstance(x, dict)]
+            else:
+                lines = [v for v in raw_lines.values() if isinstance(v, dict)]
+        elif isinstance(raw_lines, list):
+            lines = [x for x in raw_lines if isinstance(x, dict)]
+        else:
+            lines = []
+        if not lines:
+            lines = [order]
+        if len(lines) > 1:
+            search_blob = f"{body} {facts.get('item_name') or ''}".lower()
+            def _line_score(ln: dict[str, Any]) -> int:
+                label = " ".join(str(ln.get(k) or "") for k in ("name", "title", "item", "product_name", "sku")).lower()
+                return sum(1 for w in re.findall(r"[a-z0-9]{3,}", label) if w in search_blob)
+            line = max(lines, key=_line_score)
+        else:
+            line = lines[0]
+        line_id = line.get("id") or line.get("line_id") or order_id
+        delivered_on = order.get("delivered_on") or order.get("delivery_date") or virtual_now
         days = _days_between(delivered_on, virtual_now)
         is_defective = bool(facts.get("is_defective"))
 
@@ -243,7 +313,15 @@ class HaldenTrailApp:
                 if not rep.get("out_of_stock"):
                     await self.app.call(
                         "payments_label",
-                        {"order_id": order_id, "free": True, "idempotency_key": f"lbl:{ticket_id}"},
+                        self._fit_args(
+                            "payments_label",
+                            {
+                                "order_id": order_id,
+                                "line_id": line_id,
+                                "free": True,
+                                "idempotency_key": f"lbl:{ticket_id}",
+                            },
+                        ),
                     )
                     await self._reply_and_set_status(
                         ticket_id,
@@ -265,10 +343,32 @@ class HaldenTrailApp:
             return {"status": "handled", "summary": f"Ticket {ticket_id} outside window (R2)"}
 
         # Compute base item amount in cents (R12 kit proration + R7 incomplete 15% deduction)
-        paid_cents = int(line["paid"] if line.get("paid") is not None else line.get("price_paid", 0))
+        price_keys = (
+            "paid_cents",
+            "price_cents",
+            "unit_price_cents",
+            "total_cents",
+            "line_total_cents",
+            "paid",
+            "price_paid",
+            "unit_price",
+            "price",
+            "amount",
+            "amount_cents",
+            "total",
+            "subtotal",
+        )
+        paid_val = next((line[k] for k in price_keys if line.get(k) is not None), None)
+        if paid_val is None:
+            print(f"[halden] WARNING: no price key found in line={line}")
+            paid_cents = 0
+        else:
+            paid_cents = int(paid_val)
         base_cents = paid_cents
         rules = []
         kit_parts = line.get("kit_parts") or []
+        if isinstance(kit_parts, dict):
+            kit_parts = list(kit_parts.values())
         if kit_parts and isinstance(kit_parts, list):
             total_list = sum(int(p.get("list_price", 0)) for p in kit_parts)
             matched_part = next(
@@ -295,36 +395,68 @@ class HaldenTrailApp:
             rules.extend(["R1" if days <= full_refund_days else "R2", "R5"])
 
         # R6: Cap at remaining paid amount (for non-shipping refund)
-        remaining_cents = int(
-            line["remaining"]
-            if line.get("remaining") is not None
-            else (paid_cents - int(line.get("refunded", line.get("already_refunded", 0)) or 0))
-        )
+        rem_val = next((line[k] for k in ("remaining_cents", "remaining") if line.get(k) is not None), None)
+        ref_val = next((line[k] for k in ("refunded_cents", "refunded", "already_refunded") if line.get(k) is not None), 0)
+        remaining_cents = int(rem_val) if rem_val is not None else (paid_cents - int(ref_val or 0))
         if not (is_defective or facts.get("halden_error")):
             amount_cents = min(amount_cents, remaining_cents)
 
-        # R8 (gifts) & R2 (late returns) -> store credit
+        # R8 (gifts) & R2 (late returns) -> store credit / exchange
         is_gift = bool(order.get("gift") or order.get("is_gift"))
-        is_store_credit = is_gift or (not is_defective and days > full_refund_days)
+        is_late = not is_defective and days > full_refund_days
+        is_store_credit = is_gift or is_late
         if is_gift:
             rules.append("R8")
-        if self.is_holiday_policy and (not is_defective and days > full_refund_days):
+        if self.is_holiday_policy and is_late:
             amount_cents = round(amount_cents * 1.10)  # holiday 10% store credit bonus
+
+        # R2 late return (non-gift): offer credit or exchange unless customer already chose exchange
+        if is_late and not is_gift:
+            if facts.get("wants_exchange"):
+                ex_args = self._fit_args(
+                    "payments_exchange",
+                    {
+                        "order_id": order_id,
+                        "line_id": line_id,
+                        "sku": line.get("sku") or line.get("item_sku") or "EXCHANGE",
+                        "idempotency_key": f"ex:{ticket_id}:{line_id}",
+                    },
+                )
+                await self.app.call("payments_exchange", ex_args)
+                await self._reply_and_set_status(
+                    ticket_id,
+                    "We have arranged an exchange for your item.",
+                    "solved",
+                    rules,
+                )
+                return {"status": "handled", "summary": f"Ticket {ticket_id} exchange issued (R2, R5)"}
+            dollars = f"${amount_cents / 100:.2f}"
+            await self._reply_and_set_status(
+                ticket_id,
+                f"Your order is outside our {full_refund_days}-day refund window, so we cannot issue a cash refund. We can offer store credit of {dollars} or an exchange — please reply with your preference.",
+                "waiting_on_customer",
+                rules,
+            )
+            return {"status": "handled", "summary": f"Ticket {ticket_id} offered credit {dollars} or exchange (R2, R5)"}
 
         action_type = "credit" if is_store_credit else "refund"
 
         # R10: Approval gate (channel name WITHOUT #)
+        credit_customer = (customer_ref if is_gift else order_customer) or order_customer
         if amount_cents > self.approval_limit_cents:
             rules.append("R10")
-            approval = await self.app.call(
+            appr_args = self._fit_args(
                 "teamchat_request_approval",
                 {
                     "channel": "refund-approvals",
+                    "subject": f"Ticket {ticket_id}",
                     "amount": amount_cents,
+                    "reason": f"Ticket {ticket_id} ({action_type} ${amount_cents / 100:.2f}, rules {', '.join(rules)})",
                     "summary": f"Ticket {ticket_id} ({action_type} ${amount_cents / 100:.2f})",
                     "idempotency_key": f"appr:{ticket_id}",
                 },
             )
+            approval = await self.app.call("teamchat_request_approval", appr_args)
             approval_id = approval["approval_id"]
             self.pending_approvals[approval_id] = {
                 "ticket_id": ticket_id,
@@ -333,27 +465,49 @@ class HaldenTrailApp:
                 "action_type": action_type,
                 "amount": amount_cents,
                 "rules": rules,
+                "customer": credit_customer,
             }
             await self._add_note(ticket_id, f"Requested approval {approval_id} for ${amount_cents / 100:.2f}")
             return {"status": "deferred", "summary": f"Waiting for approval {approval_id} (${amount_cents / 100:.2f})"}
 
         # Execute immediately
-        await self._execute_payout(ticket_id, order_id, line_id, action_type, amount_cents, rules)
+        await self._execute_payout(ticket_id, order_id, line_id, action_type, amount_cents, rules, customer=credit_customer)
         return {"status": "handled", "summary": f"Ticket {ticket_id} {action_type} ${amount_cents / 100:.2f}"}
 
     async def _execute_payout(
-        self, ticket_id: str, order_id: str, line_id: str, action_type: str, amount_cents: int, rules: list[str]
+        self,
+        ticket_id: str,
+        order_id: str,
+        line_id: str,
+        action_type: str,
+        amount_cents: int,
+        rules: list[str],
+        customer: str | None = None,
     ) -> None:
-        tool = "payments_credit" if action_type == "credit" else "payments_refund"
-        await self.app.call(
+        if amount_cents <= 0:
+            await self._reply_and_set_status(
+                ticket_id,
+                "After applicable policy deductions, no refund or credit balance remains ($0.00).",
+                "solved",
+                rules,
+            )
+            return
+        if action_type == "credit":
+            tool = "payments_issue_credit" if (self.tool_schemas and "payments_credit" not in self.tool_schemas and "payments_issue_credit" in self.tool_schemas) else "payments_credit"
+        else:
+            tool = "payments_refund"
+        pay_args = self._fit_args(
             tool,
             {
                 "order_id": order_id,
                 "line_id": line_id,
                 "amount": amount_cents,
+                "customer": customer or "",
+                "reason": f"Ticket {ticket_id} ({', '.join(rules)})",
                 "idempotency_key": f"{action_type}:{ticket_id}:{line_id}",
             },
         )
+        await self.app.call(tool, pay_args)
         dollars = f"${amount_cents / 100:.2f}"
         msg = (
             f"We have issued store credit of {dollars}."
@@ -381,6 +535,7 @@ class HaldenTrailApp:
                 pending["action_type"],
                 pending["amount"],
                 pending["rules"],
+                customer=pending.get("customer"),
             )
             return {"status": "handled", "summary": f"Approval {approval_id} executed"}
 

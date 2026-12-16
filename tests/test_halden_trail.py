@@ -133,3 +133,35 @@ def test_v2_holiday_approval_threshold_drop(monkeypatch):
     app = HaldenTrailApp(world, version="1.1.0")
     res = asyncio.run(app.handle_delivery("ticket.created", "2026-12-14T10:00:00Z", {"ticket_id": "T1", "order_id": "ORD-1"}))
     assert res["status"] == "deferred"
+
+
+def test_extract_result_unwraps_data_and_response():
+    from app.discovery.world_client import _extract_result
+
+    class DummyRes:
+        data = {
+            "ok": True,
+            "data": {
+                "status": "ok",
+                "replayed": False,
+                "response": {"order": {"id": "HO-101", "dispute_open": True}},
+            },
+        }
+
+    unwrapped = _extract_result(DummyRes())
+    assert unwrapped == {"order": {"id": "HO-101", "dispute_open": True}}
+
+
+def test_dict_shaped_order_lines(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    order = _make_order(paid_cents=18000, delivery_date="2026-12-01T00:00:00Z")
+    order["lines"] = {"L1": order["lines"][0]}
+    world = FakeWorldClient(
+        tickets={"T1": {"ticket_id": "T1", "text": "Rain jacket unused tags on", "customer_email": "cust@example.com"}},
+        orders={"ORD-1": order},
+    )
+    app = HaldenTrailApp(world, version="1.0.0")
+    res = asyncio.run(app.handle_delivery("ticket.created", "2026-12-14T10:00:00Z", {"ticket_id": "T1", "order_id": "ORD-1"}))
+    assert res["status"] == "handled"
+    refund_calls = [c for c in world.calls if c[0] == "payments_refund"]
+    assert refund_calls[0][1]["amount"] == 17200

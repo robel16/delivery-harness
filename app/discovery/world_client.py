@@ -3,7 +3,22 @@ from typing import Any
 
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return not any(
+        code in msg
+        for code in (
+            "invalid_args",
+            "not_found",
+            "channel_unknown",
+            "tool_not_allowed",
+            "unknown_tool",
+            "run_ended",
+        )
+    )
 
 
 def _extract_result(res: Any) -> Any:
@@ -23,7 +38,10 @@ def _extract_result(res: Any) -> Any:
     if isinstance(parsed, dict) and "ok" in parsed and "data" in parsed:
         if not parsed.get("ok") and parsed.get("error"):
             raise RuntimeError(f"World error: {parsed['error']}")
-        return parsed["data"]
+        parsed = parsed["data"]
+
+    if isinstance(parsed, dict) and "response" in parsed and "status" in parsed:
+        return parsed["response"]
 
     return parsed if parsed is not None else res
 
@@ -55,7 +73,12 @@ class WorldClient:
                 for t in tools
             ]
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.5, max=3), reraise=True)
+    @retry(
+        retry=retry_if_exception(_is_retryable),
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=0.5, max=3),
+        reraise=True,
+    )
     async def call(self, tool_name: str, arguments: dict[str, Any] | None = None) -> Any:
         """Call any world or scenario service tool with automatic retry on transient errors."""
         try:

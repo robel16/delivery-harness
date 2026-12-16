@@ -61,6 +61,32 @@ async def _dispatch_item(item: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+async def _handle_and_reply(client: Client, item: dict[str, Any]) -> None:
+    msg_id = item["message_id"]
+    tool_name = item.get("tool") or item.get("name") or item.get("method")
+    try:
+        output = await _dispatch_item(item)
+        await client.call_tool(
+            "endpoint_reply",
+            {"message_id": msg_id, "output": output},
+        )
+        print(f"[relay] -> replied ok for {tool_name} ({msg_id})")
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        print(f"[relay] !! error handling {tool_name}: {exc}")
+        try:
+            await client.call_tool(
+                "endpoint_reply",
+                {
+                    "message_id": msg_id,
+                    "error": {"code": "handler_error", "message": str(exc)[:450]},
+                },
+            )
+        except Exception as reply_exc:
+            print(f"[relay] !! failed to send error reply: {reply_exc}")
+
+
 async def run_relay_loop() -> None:
     relay_url = os.environ.get("SIMHOURS_RELAY_URL", "https://simhours.10academy.org/api/mcp/relay")
     relay_key = os.environ.get("SIMHOURS_RELAY_KEY", "")
@@ -91,25 +117,7 @@ async def run_relay_loop() -> None:
                     print(f"[relay] <- {tool_name} (message_id={msg_id}) keys={list(item.keys())}")
 
                     await client.call_tool("endpoint_inbox_ack", {"message_id": msg_id})
-
-                    try:
-                        output = await _dispatch_item(item)
-                        await client.call_tool(
-                            "endpoint_reply",
-                            {"message_id": msg_id, "output": output},
-                        )
-                        print(f"[relay] -> replied ok for {tool_name} ({msg_id})")
-                    except Exception as exc:
-                        import traceback
-                        traceback.print_exc()
-                        print(f"[relay] !! error handling {tool_name}: {exc}")
-                        await client.call_tool(
-                            "endpoint_reply",
-                            {
-                                "message_id": msg_id,
-                                "error": {"code": "handler_error", "message": str(exc)[:450]},
-                            },
-                        )
+                    asyncio.create_task(_handle_and_reply(client, item))
         except asyncio.CancelledError:
             raise
         except Exception as exc:

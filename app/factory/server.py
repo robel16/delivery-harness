@@ -44,6 +44,7 @@ def _log_delivery(product_id: str, entry: dict[str, Any]) -> None:
 async def run_order_pipeline(record: OrderRecord) -> None:
     """Background pipeline: Discovery -> Blue-Green Deploy -> Notify Sim Hours."""
     try:
+        await asyncio.sleep(0.05)  # let submit_order reply flush first
         mcp_url = record.world.get("mcp_url", "")
         is_local_stub = not mcp_url.startswith(("http://", "https://")) or "example." in mcp_url
         factory_client = WorldClient(
@@ -56,7 +57,7 @@ async def run_order_pipeline(record: OrderRecord) -> None:
         record.note = "Interviewing client personas"
         print(f"[pipeline] {record.order_id}: starting ({record.kind}) for {record.client_name}")
         discovery_data: dict[str, Any] = {}
-        if not is_local_stub:
+        if not is_local_stub and record.kind != "change":
             discovery_data = await run_discovery(
                 order_id=record.order_id,
                 client_name=record.client_name,

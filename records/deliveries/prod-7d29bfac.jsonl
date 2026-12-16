@@ -1,0 +1,2 @@
+{"request_id": "CK-1", "status": "handled", "served_by_version": "1.0.0", "summary": "Ticket CK-1 refund $2.00", "kind": "ticket.created", "virtual_now": "2026-01-05T09:01:30Z", "elapsed_ms": 11254.3}
+{"request_id": "schedule-1", "status": "handled", "served_by_version": "1.1.0", "summary": "Ignored event kind schedule.daily_summary", "kind": "schedule.daily_summary", "virtual_now": "2026-01-05T09:04:00Z", "elapsed_ms": 0.0}

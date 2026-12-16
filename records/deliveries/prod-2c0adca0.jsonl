@@ -1,0 +1,1 @@
+{"request_id": "schedule-1", "status": "handled", "served_by_version": "1.1.0", "summary": "Ignored event kind schedule.daily_summary", "kind": "schedule.daily_summary", "virtual_now": "2026-01-05T09:04:00Z", "elapsed_ms": 0.0}

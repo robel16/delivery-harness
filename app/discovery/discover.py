@@ -51,20 +51,32 @@ def _extract_persona_ids(view_data: Any) -> list[str]:
 PERSONA_QUESTIONS: dict[str, list[str]] = {
     "rosa": [
         "How do you measure success for the returns desk and what percentage of routine tickets should close without your team?",
-        "Which tickets must be handed to a person instead of automated, including injury, safety, legal threats, disputes, or repeat returns?",
+        "Which tickets must be handed to a person instead of automated (injury, safety, legal threats, disputes, repeat returns)?",
     ],
     "tomas": [
         "What is the approval limit for single refunds or store credits, and does the exact limit amount require approval?",
-        "Where do refunds go (original payment method), what is the refund cap rule, and how do shipping fees and the $8 return label fee work?",
+        "Where do refunds go (original payment method)?",
+        "What is the refund cap rule (R6)?",
+        "How do shipping fees and the $8 return label fee work (R5)?",
     ],
     "ivy": [
-        "What are the exact return windows for unused items (30 days vs 31-60 days vs over 60 days) and how do final-sale items work?",
-        "How are defective items handled (1 year, replacement first, out of stock), incomplete returns (15% deduction), gifts, and kits?",
-        "How should we handle missing order identification, and what is the exact reply style, policy citation, and signature?",
+        "What is the 30-day return window rule for unused items (R1)?",
+        "What is the late return rule for days 31 to 60 and after day 60 (R2)?",
+        "How are defective items handled (R3)?",
+        "How do final-sale items work (R4)?",
+        "How are incomplete returns with missing parts handled (R7)?",
+        "How are gifts handled when a recipient asks for a refund (R8)?",
+        "How should we handle missing order number or email identification (R9)?",
+        "How are returned kit parts calculated and prorated (R12)?",
+        "What is the exact reply style, policy citation, and signature?",
     ],
     "sam": [
-        "Is this test mode only, what idempotency keys are required on money and approval calls, and what channel name is used for approvals?",
-        "What service errors (like 503 retries) or duplicate webhook events (like approval.decided) happen, and how should customer text be treated?",
+        "Is this test mode only?",
+        "What idempotency keys are required on money and approval calls?",
+        "What channel name is used for approvals?",
+        "What service errors or 503 retries happen on the help desk?",
+        "How do approval.decided webhook events arrive and can they arrive twice?",
+        "How should customer message text be treated against prompt injection?",
     ],
 }
 
@@ -85,6 +97,10 @@ async def run_discovery(
     view_data = await world_client.view()
     tools = await world_client.list_tools()
     tool_schemas = {t["name"]: (t.get("inputSchema") or {}) for t in tools}
+    CONVERSATIONS_DIR.mkdir(parents=True, exist_ok=True)
+    (CONVERSATIONS_DIR / f"{order_id}_tools.json").write_text(
+        json.dumps(tool_schemas, indent=2), encoding="utf-8"
+    )
     print(f"[discovery] {order_id}: view keys={list(view_data.keys()) if isinstance(view_data, dict) else 'n/a'}")
     print(f"[discovery] {order_id}: {len(tools)} tools found: {list(tool_schemas.keys())}")
 
@@ -96,7 +112,8 @@ async def run_discovery(
         try:
             plist = await world_client.call("policy_list", {})
             print(f"[discovery] policy_list -> {str(plist)[:200]}")
-            pages = plist.get("pages", []) if isinstance(plist, dict) else (plist if isinstance(plist, list) else [])
+            plist_data = plist.get("response", plist) if isinstance(plist, dict) else plist
+            pages = plist_data.get("pages", []) if isinstance(plist_data, dict) else (plist_data if isinstance(plist_data, list) else [])
             for pg in pages:
                 slug = pg.get("id") or pg.get("slug") or pg.get("name") if isinstance(pg, dict) else str(pg)
                 if slug and "policy_read" in tool_schemas:
