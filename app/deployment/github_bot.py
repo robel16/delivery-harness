@@ -189,67 +189,71 @@ class GitBotManager:
                 mode="sandbox_remote",
             )
 
-        # Mode 2: Live GitHub Bot public repository
-        if self.config.github_token:
+        # Mode 2: Live GitHub Bot public repository (skip dummy contract-check shops so we never burn GitHub rate limits)
+        is_contract_check = "contract check" in client_name.lower() or "check-order" in repo_name
+        if self.config.github_token and not is_contract_check:
             if repo_name in self._known_repos and self._known_repos[repo_name].local_path == repo_path:
                 return self._known_repos[repo_name]
 
-            login = self._verified_login
-            if not login:
-                info = await self.verify_bot_identity()
-                login = info["login"]
+            try:
+                login = self._verified_login
+                if not login:
+                    info = await self.verify_bot_identity()
+                    login = info["login"]
 
-            desc = description or f"Verified Delivery Harness build for {client_name} ({product_id}, run {run_id})"
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                get_first = await client.get(
-                    f"https://api.github.com/repos/{login}/{repo_name}",
-                    headers=self._github_headers(),
-                )
-                if get_first.status_code == 200:
-                    repo_data = get_first.json()
-                else:
-                    create_resp = await client.post(
-                        "https://api.github.com/user/repos",
+                desc = description or f"Verified Delivery Harness build for {client_name} ({product_id}, run {run_id})"
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    get_first = await client.get(
+                        f"https://api.github.com/repos/{login}/{repo_name}",
                         headers=self._github_headers(),
-                        json={
-                            "name": repo_name,
-                            "description": desc[:250],
-                            "private": False,
-                            "auto_init": False,
-                        },
                     )
-                    if create_resp.status_code == 422:
-                        get_resp = await client.get(
-                            f"https://api.github.com/repos/{login}/{repo_name}",
+                    if get_first.status_code == 200:
+                        repo_data = get_first.json()
+                    else:
+                        create_resp = await client.post(
+                            "https://api.github.com/user/repos",
                             headers=self._github_headers(),
+                            json={
+                                "name": repo_name,
+                                "description": desc[:250],
+                                "private": False,
+                                "auto_init": False,
+                            },
                         )
-                        if get_resp.status_code == 200:
-                            repo_data = get_resp.json()
+                        if create_resp.status_code == 422:
+                            get_resp = await client.get(
+                                f"https://api.github.com/repos/{login}/{repo_name}",
+                                headers=self._github_headers(),
+                            )
+                            if get_resp.status_code == 200:
+                                repo_data = get_resp.json()
+                            else:
+                                create_resp.raise_for_status()
+                                repo_data = {}
                         else:
                             create_resp.raise_for_status()
-                            repo_data = {}
-                    else:
-                        create_resp.raise_for_status()
-                        repo_data = create_resp.json()
+                            repo_data = create_resp.json()
 
-            html_url = str(repo_data.get("html_url") or f"https://github.com/{login}/{repo_name}")
-            clean_clone_url = f"https://github.com/{login}/{repo_name}.git"
-            existing_remotes = await self._run_git_async(repo_path, ["remote"])
-            if "origin" in existing_remotes.splitlines():
-                await self._run_git_async(repo_path, ["remote", "set-url", "origin", clean_clone_url])
-            else:
-                await self._run_git_async(repo_path, ["remote", "add", "origin", clean_clone_url])
+                html_url = str(repo_data.get("html_url") or f"https://github.com/{login}/{repo_name}")
+                clean_clone_url = f"https://github.com/{login}/{repo_name}.git"
+                existing_remotes = await self._run_git_async(repo_path, ["remote"])
+                if "origin" in existing_remotes.splitlines():
+                    await self._run_git_async(repo_path, ["remote", "set-url", "origin", clean_clone_url])
+                else:
+                    await self._run_git_async(repo_path, ["remote", "add", "origin", clean_clone_url])
 
-            info = RepoInfo(
-                product_id=product_id,
-                repo_name=repo_name,
-                local_path=repo_path,
-                repo_url=html_url,
-                git_remote_url=clean_clone_url,
-                mode="github",
-            )
-            self._known_repos[repo_name] = info
-            return info
+                info = RepoInfo(
+                    product_id=product_id,
+                    repo_name=repo_name,
+                    local_path=repo_path,
+                    repo_url=html_url,
+                    git_remote_url=clean_clone_url,
+                    mode="github",
+                )
+                self._known_repos[repo_name] = info
+                return info
+            except Exception as exc:
+                print(f"[github_bot] GitHub repo fallback to local_only for {repo_name}: {exc}")
 
         # Mode 3: Offline / unit-test local git repo
         return RepoInfo(
@@ -275,20 +279,23 @@ class GitBotManager:
         issue_url = ""
 
         if repo.mode == "github" and self.config.github_token:
-            login = self._verified_login or self.bot_name
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(
-                    f"https://api.github.com/repos/{login}/{repo.repo_name}/issues",
-                    headers=self._github_headers(),
-                    json={
-                        "title": f"[{stage}] {title}"[:240],
-                        "body": f"Run: `{run_id}`\nProduct: `{repo.product_id}`\nStage: `{stage}`\n\n{body}",
-                    },
-                )
-                resp.raise_for_status()
-                gh_issue = resp.json()
-                issue_number = int(gh_issue["number"])
-                issue_url = str(gh_issue.get("html_url") or "")
+            try:
+                login = self._verified_login or self.bot_name
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    resp = await client.post(
+                        f"https://api.github.com/repos/{login}/{repo.repo_name}/issues",
+                        headers=self._github_headers(),
+                        json={
+                            "title": f"[{stage}] {title}"[:240],
+                            "body": f"Run: `{run_id}`\nProduct: `{repo.product_id}`\nStage: `{stage}`\n\n{body}",
+                        },
+                    )
+                    resp.raise_for_status()
+                    gh_issue = resp.json()
+                    issue_number = int(gh_issue["number"])
+                    issue_url = str(gh_issue.get("html_url") or "")
+            except Exception as exc:
+                print(f"[github_bot] Issue sync fallback (local only) for {repo.repo_name}: {exc}")
 
         rec = IssueRecord(
             issue_number=issue_number,
@@ -358,17 +365,20 @@ class GitBotManager:
             commit_sha = await self._run_git_async(repo.local_path, ["rev-parse", "HEAD"])
 
         if repo.mode == "github" and self.config.github_token:
-            login = self._verified_login or self.bot_name
-            push_url = f"https://x-access-token:{self.config.github_token}@github.com/{login}/{repo.repo_name}.git"
-            await self._run_git_async(repo.local_path, ["push", "-u", push_url, "HEAD:refs/heads/main"])
+            try:
+                login = self._verified_login or self.bot_name
+                push_url = f"https://x-access-token:{self.config.github_token}@github.com/{login}/{repo.repo_name}.git"
+                await self._run_git_async(repo.local_path, ["push", "-u", push_url, "HEAD:refs/heads/main"])
 
-            if close_issue:
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    await client.patch(
-                        f"https://api.github.com/repos/{login}/{repo.repo_name}/issues/{issue_number}",
-                        headers=self._github_headers(),
-                        json={"state": "closed"},
-                    )
+                if close_issue:
+                    async with httpx.AsyncClient(timeout=15.0) as client:
+                        await client.patch(
+                            f"https://api.github.com/repos/{login}/{repo.repo_name}/issues/{issue_number}",
+                            headers=self._github_headers(),
+                            json={"state": "closed"},
+                        )
+            except Exception as exc:
+                print(f"[github_bot] Push/close warning for {repo.repo_name}: {exc}")
         elif repo.mode == "sandbox_remote" and repo.git_remote_url:
             branch_ref = f"refs/heads/{_slugify(repo.repo_name, 55)}"
             await self._run_git_async(repo.local_path, ["push", "origin", f"HEAD:{branch_ref}"])

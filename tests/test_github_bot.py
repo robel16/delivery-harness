@@ -68,3 +68,24 @@ def test_sandbox_git_repo_issue_and_push(tmp_path, monkeypatch):
         assert "run:run-abc123" in log.stdout
 
     asyncio.run(_run())
+
+
+def test_contract_check_stays_local_without_touching_github(tmp_path, monkeypatch):
+    monkeypatch.setenv("SIMHOURS_WORKDIR", str(tmp_path))
+    monkeypatch.setenv("SIMHOURS_GIT_REMOTE", "")
+    monkeypatch.setenv("HARNESS_GITHUB_TOKEN", "ghp_dummy_should_not_be_called")
+    monkeypatch.setenv("HARNESS_GITHUB_OWNER", "robel-delivery-bot")
+
+    cfg = load_config()
+    bot = GitBotManager(cfg)
+
+    async def _run():
+        repo = await bot.ensure_repo(
+            product_id="prod-chk1",
+            client_name="Contract check shop",
+            run_id="run-chk-1",
+        )
+        assert repo.mode == "local_only"
+        assert repo.repo_url is None
+
+    asyncio.run(_run())

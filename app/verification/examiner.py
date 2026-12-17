@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -362,9 +363,10 @@ def test_scenarios_cover_mold_rules():
         checks_sha = None
         if git_bot:
             try:
+                use_remote_checks = os.environ.get("SYNC_CHECKS_TO_GITHUB") == "1" or bool(self.config.git_remote)
                 crepo = await git_bot.ensure_repo(
                     product_id=product_id,
-                    client_name=client_name,
+                    client_name=client_name if use_remote_checks else "Contract Check Local",
                     run_id=run_id,
                     local_dir=holdout_dir,
                     suffix="-checks",

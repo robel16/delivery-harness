@@ -364,8 +364,10 @@ class ModelGatewayClient:
                     model = fallback_models.pop(0)
                     effective_max_tokens = max(max_tokens, 1024) if ("2.5-pro" in model or "gemini-3" in model) else max_tokens
                     continue
-                if any(tok in msg for tok in ("429", "503", "502", "rate", "timeout", "expecting value", "empty", "extra data")):
-                    if "expecting value" in msg and fallback_models:
+                if isinstance(exc, json.JSONDecodeError) or any(
+                    tok in msg for tok in ("429", "503", "502", "rate", "timeout", "expecting value", "empty", "extra data", "unterminated")
+                ):
+                    if isinstance(exc, json.JSONDecodeError) and fallback_models:
                         model = fallback_models.pop(0)
                         effective_max_tokens = max(max_tokens, 1024) if ("2.5-pro" in model or "gemini-3" in model) else max_tokens
                     await asyncio.sleep(1.5 * (attempt + 1))
