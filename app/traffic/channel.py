@@ -77,13 +77,14 @@ class TrafficChannel:
         virtual_now: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
-        lock = self.state.get_delivery_lock(request_id)
+        run_id, order_id = self._find_run_and_order(product_id)
+        lock = self.state.get_delivery_lock(f"{run_id}:{request_id}")
         async with lock:
-            if request_id in self.state.deliveries:
-                return self.state.deliveries[request_id]
+            cached = self.state.get_delivery(request_id, run_id=run_id)
+            if cached is not None:
+                return cached
 
             t0 = time.monotonic()
-            run_id, order_id = self._find_run_and_order(product_id)
             slot: LiveSlot | None = await self.deployer.acquire_active(product_id)
 
             if slot is None:
@@ -94,7 +95,7 @@ class TrafficChannel:
                     "served_by_version": version,
                     "summary": f"No live instance yet for {product_id}; deferred {kind}",
                 }
-                self.state.save_delivery(request_id, product_id, response)
+                self.state.save_delivery(request_id, product_id, response, run_id=run_id)
                 self._log_delivery(
                     run_id=run_id,
                     product_id=product_id,
@@ -135,7 +136,7 @@ class TrafficChannel:
                 async def _finalize_bg() -> None:
                     try:
                         final_res = await task
-                        self.state.save_delivery(request_id, product_id, final_res)
+                        self.state.save_delivery(request_id, product_id, final_res, run_id=run_id)
                     except Exception:
                         pass
 
@@ -148,7 +149,7 @@ class TrafficChannel:
                     "summary": f"Safely deferred {kind} due to transient error: {str(exc)[:300]}",
                 }
 
-            self.state.save_delivery(request_id, product_id, response)
+            self.state.save_delivery(request_id, product_id, response, run_id=run_id)
             self._log_delivery(
                 run_id=run_id,
                 product_id=product_id,

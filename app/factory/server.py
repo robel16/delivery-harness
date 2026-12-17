@@ -310,8 +310,9 @@ async def submit_order(
     product_id: str | None = None,
     model_gateway: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Accept a new product build order or change order, idempotent on order_id."""
-    if order_id in state.order_responses:
+    """Accept a new product build order or change order, idempotent within a run_id."""
+    existing_order = state.orders.get(order_id)
+    if existing_order is not None and existing_order.run_id == run_id and order_id in state.order_responses:
         return state.order_responses[order_id]
 
     resolved_product_id = product_id or f"prod-{uuid.uuid4().hex[:8]}"

@@ -77,6 +77,41 @@ def test_sqlite_state_persists_across_restarts(tmp_path, monkeypatch):
     assert abs(s2.spend_usd - 0.0125) < 1e-9
     assert (cfg.ledger_dir / "prod-1.jsonl").exists()
 
+    # Same order_id with SAME run_id must be idempotent, while DIFFERENT run_id must start fresh
+    async def _check_runs():
+        same_rec, is_new_same = await s2.register_order(
+            OrderRecord(
+                order_id="ord-1",
+                run_id="run-1",
+                kind="new_product",
+                product_id="prod-ignored",
+                client_name="Larkspur Pantry",
+                request_text="dup",
+                world={},
+                virtual_now="2026-12-18T09:00:00Z",
+            )
+        )
+        assert is_new_same is False
+        assert same_rec.product_id == "prod-1"
+
+        new_rec, is_new_diff = await s2.register_order(
+            OrderRecord(
+                order_id="ord-1",
+                run_id="run-2",
+                kind="new_product",
+                product_id="prod-2",
+                client_name="Larkspur Pantry",
+                request_text="second attempt",
+                world={},
+                virtual_now="2026-12-18T09:00:00Z",
+            )
+        )
+        assert is_new_diff is True
+        assert new_rec.run_id == "run-2"
+        assert "ord-1" not in s2.order_responses
+
+    asyncio.run(_check_runs())
+
 
 def test_gateway_selects_distinct_builder_and_examiner(tmp_path, monkeypatch):
     monkeypatch.setenv("SIMHOURS_WORKDIR", str(tmp_path))

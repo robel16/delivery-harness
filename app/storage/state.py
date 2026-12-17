@@ -152,15 +152,21 @@ class HarnessState:
         return self._delivery_locks[request_id]
 
     async def register_order(self, record: OrderRecord) -> tuple[OrderRecord, bool]:
-        """Returns (record, is_new). Same order_id twice returns (existing, False)."""
+        """Returns (record, is_new). Idempotent within the same run_id; a new run_id starts fresh."""
         async with self._order_lock:
-            if record.order_id in self.orders:
-                return self.orders[record.order_id], False
+            existing = self.orders.get(record.order_id)
+            if existing is not None and existing.run_id == record.run_id:
+                return existing, False
+            # New order or new run_id reusing the same order_id (e.g. check-order-1)
+            self.order_responses.pop(record.order_id, None)
             self.orders[record.order_id] = record
             with self._db_lock, closing(self._connect()) as conn, conn:
                 conn.execute(
-                    "INSERT OR IGNORE INTO orders(order_id, data_json, response_json) VALUES (?, ?, ?)",
-                    (record.order_id, json.dumps(asdict(record)), None),
+                    """
+                    INSERT INTO orders(order_id, data_json, response_json) VALUES (?, ?, NULL)
+                    ON CONFLICT(order_id) DO UPDATE SET data_json=excluded.data_json, response_json=NULL
+                    """,
+                    (record.order_id, json.dumps(asdict(record))),
                 )
             return record, True
 
@@ -180,8 +186,13 @@ class HarnessState:
                 (record.order_id, json.dumps(asdict(record)), resp_json),
             )
 
-    def save_delivery(self, request_id: str, product_id: str, response: dict[str, Any]) -> None:
-        self.deliveries[request_id] = response
+    def get_delivery(self, request_id: str, run_id: str = "") -> dict[str, Any] | None:
+        key = f"{run_id}:{request_id}" if run_id else request_id
+        return self.deliveries.get(key) or (self.deliveries.get(request_id) if not run_id else None)
+
+    def save_delivery(self, request_id: str, product_id: str, response: dict[str, Any], run_id: str = "") -> None:
+        key = f"{run_id}:{request_id}" if run_id else request_id
+        self.deliveries[key] = response
         now = datetime.now(timezone.utc).isoformat()
         with self._db_lock, closing(self._connect()) as conn, conn:
             conn.execute(
@@ -190,7 +201,7 @@ class HarnessState:
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT(request_id) DO UPDATE SET response_json=excluded.response_json
                 """,
-                (request_id, product_id, json.dumps(response), now),
+                (key, product_id, json.dumps(response), now),
             )
 
     def save_webhook(self, webhook_id: str, response: dict[str, Any]) -> None:
