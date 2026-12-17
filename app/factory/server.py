@@ -178,6 +178,7 @@ async def run_order_pipeline(record: OrderRecord) -> None:
             mold=mold,
             tool_schemas=discovery.get("tool_schemas") or {},
             tool_samples=discovery.get("tool_samples") or {},
+            is_change=(record.kind == "change"),
         )
 
         # 3. Testing -> Deploying
@@ -265,6 +266,13 @@ async def run_order_pipeline(record: OrderRecord) -> None:
         print(f"[pipeline] {record.order_id}: LIVE on {version}")
 
     except Exception as exc:
+        if "run_ended" in str(exc).lower():
+            record.state = "live" if state.active_versions.get(record.product_id) else "failed"
+            record.stage = "closed"
+            record.note = "Sim Hours run closed during transition"
+            state.save_order(record)
+            print(f"[pipeline] {record.order_id}: world run closed cleanly ({exc})")
+            return
         record.state = "failed"
         record.stage = "error"
         record.note = str(exc)[:300]

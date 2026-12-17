@@ -129,7 +129,12 @@ class WorldClient:
             client = await self._get_session()
             tools = await client.list_tools()
             return {
-                t.name: (getattr(t, "inputSchema", None) or getattr(t, "parameters", None) or {})
+                t.name: (
+                    getattr(t, "input_schema", None)
+                    or getattr(t, "inputSchema", None)
+                    or getattr(t, "parameters", None)
+                    or {}
+                )
                 for t in tools
             }
         except Exception:

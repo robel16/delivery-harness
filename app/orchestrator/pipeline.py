@@ -219,6 +219,7 @@ class DeliveryOrchestrator:
         tool_schemas: dict[str, Any],
         tool_samples: dict[str, Any] | None = None,
         prior_repo: RepoInfo | None = None,
+        is_change: bool = False,
     ) -> BuildOutcome:
         """Execute analyse -> plan -> implement -> evaluate (+ repair) with git & ledger traceability."""
         repo = prior_repo or await self.git_bot.ensure_repo(
@@ -227,71 +228,76 @@ class DeliveryOrchestrator:
             run_id=run_id,
         )
 
-        # Stage 1: ANALYSE
-        t0 = time.monotonic()
-        analyse_issue = await self.git_bot.create_issue(
-            repo,
-            title=f"Analyse requirements for {client_name} ({version})",
-            body=f"Synthesize mold ({len(mold.get('rules', []))} rules) and {len(tool_schemas)} tool schemas.",
-            stage="analyse",
-            run_id=run_id,
-        )
-        write_mold_files(repo.local_path, mold)
-        (repo.local_path / "tool_schemas.json").write_text(json.dumps(tool_schemas, indent=2), encoding="utf-8")
-        (repo.local_path / "ANALYSIS.md").write_text(
-            f"# Analysis ({version})\n- Client: {client_name}\n- Run: `{run_id}`\n"
-            f"- Rules: {len(mold.get('rules', []))}\n- Tools: {len(tool_schemas)}\n",
-            encoding="utf-8",
-        )
-        sha_analyse = await self.git_bot.commit_and_push(
-            repo,
-            issue_number=analyse_issue.issue_number,
-            run_id=run_id,
-            message=f"Analyse mold and schemas {version}",
-            close_issue=True,
-        )
-        self.state.record_ledger(
-            run_id=run_id,
-            product_id=product_id,
-            order_id=order_id,
-            stage="analyse",
-            model="deterministic",
-            duration_ms=int((time.monotonic() - t0) * 1000),
-            commit_sha=sha_analyse,
-            issue_number=analyse_issue.issue_number,
-        )
+        if not is_change:
+            # Stage 1: ANALYSE
+            t0 = time.monotonic()
+            analyse_issue = await self.git_bot.create_issue(
+                repo,
+                title=f"Analyse requirements for {client_name} ({version})",
+                body=f"Synthesize mold ({len(mold.get('rules', []))} rules) and {len(tool_schemas)} tool schemas.",
+                stage="analyse",
+                run_id=run_id,
+            )
+            write_mold_files(repo.local_path, mold)
+            (repo.local_path / "tool_schemas.json").write_text(json.dumps(tool_schemas, indent=2), encoding="utf-8")
+            (repo.local_path / "ANALYSIS.md").write_text(
+                f"# Analysis ({version})\n- Client: {client_name}\n- Run: `{run_id}`\n"
+                f"- Rules: {len(mold.get('rules', []))}\n- Tools: {len(tool_schemas)}\n",
+                encoding="utf-8",
+            )
+            sha_analyse = await self.git_bot.commit_and_push(
+                repo,
+                issue_number=analyse_issue.issue_number,
+                run_id=run_id,
+                message=f"Analyse mold and schemas {version}",
+                close_issue=True,
+            )
+            self.state.record_ledger(
+                run_id=run_id,
+                product_id=product_id,
+                order_id=order_id,
+                stage="analyse",
+                model="deterministic",
+                duration_ms=int((time.monotonic() - t0) * 1000),
+                commit_sha=sha_analyse,
+                issue_number=analyse_issue.issue_number,
+            )
 
-        # Stage 2: PLAN
-        t1 = time.monotonic()
-        plan_issue = await self.git_bot.create_issue(
-            repo,
-            title=f"Plan deterministic engine & safety checks ({version})",
-            body="Separate deterministic app_shell + product_state.db from generated domain_engine.py.",
-            stage="plan",
-            run_id=run_id,
-        )
-        (repo.local_path / "PLAN.md").write_text(
-            f"# Build Plan ({version})\n- Shell: `app_shell.py`\n- Engine: `domain_engine.py`\n"
-            f"- State DB: SQLite WAL shared across blue/green switches\n",
-            encoding="utf-8",
-        )
-        sha_plan = await self.git_bot.commit_and_push(
-            repo,
-            issue_number=plan_issue.issue_number,
-            run_id=run_id,
-            message=f"Plan implementation {version}",
-            close_issue=True,
-        )
-        self.state.record_ledger(
-            run_id=run_id,
-            product_id=product_id,
-            order_id=order_id,
-            stage="plan",
-            model="deterministic",
-            duration_ms=int((time.monotonic() - t1) * 1000),
-            commit_sha=sha_plan,
-            issue_number=plan_issue.issue_number,
-        )
+            # Stage 2: PLAN
+            t1 = time.monotonic()
+            plan_issue = await self.git_bot.create_issue(
+                repo,
+                title=f"Plan deterministic engine & safety checks ({version})",
+                body="Separate deterministic app_shell + product_state.db from generated domain_engine.py.",
+                stage="plan",
+                run_id=run_id,
+            )
+            (repo.local_path / "PLAN.md").write_text(
+                f"# Build Plan ({version})\n- Shell: `app_shell.py`\n- Engine: `domain_engine.py`\n"
+                f"- State DB: SQLite WAL shared across blue/green switches\n",
+                encoding="utf-8",
+            )
+            sha_plan = await self.git_bot.commit_and_push(
+                repo,
+                issue_number=plan_issue.issue_number,
+                run_id=run_id,
+                message=f"Plan implementation {version}",
+                close_issue=True,
+            )
+            self.state.record_ledger(
+                run_id=run_id,
+                product_id=product_id,
+                order_id=order_id,
+                stage="plan",
+                model="deterministic",
+                duration_ms=int((time.monotonic() - t1) * 1000),
+                commit_sha=sha_plan,
+                issue_number=plan_issue.issue_number,
+            )
+        else:
+            # Fast single-write update for change orders so live switch stays well under shift deadline
+            write_mold_files(repo.local_path, mold)
+            (repo.local_path / "tool_schemas.json").write_text(json.dumps(tool_schemas, indent=2), encoding="utf-8")
 
         # Stage 3: IMPLEMENT (copy app_shell, generate domain_engine.py)
         t2 = time.monotonic()

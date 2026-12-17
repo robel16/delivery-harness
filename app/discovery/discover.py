@@ -147,10 +147,14 @@ async def run_discovery(
     # 4. Adaptive Persona Interviews
     qa_log: list[dict[str, Any]] = []
     seen_q: set[tuple[str, str]] = set()
-    max_questions = 10 if kind == "change" else 28
+    max_questions = 4 if kind == "change" else 24
+    run_ended_flag = False
+    consecutive_same_reply = 0
+    last_reply: str | None = None
 
     async def ask(pid: str, question: str, topic: str) -> str | None:
-        if len(qa_log) >= max_questions or pid not in persona_ids:
+        nonlocal run_ended_flag, consecutive_same_reply, last_reply
+        if run_ended_flag or len(qa_log) >= max_questions or pid not in persona_ids:
             return None
         q_clean = question.strip()[:450]
         if not q_clean or (pid, q_clean) in seen_q:
@@ -159,6 +163,12 @@ async def run_discovery(
         try:
             res = await world.call("ask_person", {"persona_id": pid, "question": q_clean})
             reply_text = res.get("reply") if isinstance(res, dict) else str(res)
+            reply_str = str(reply_text)
+            if reply_str == last_reply:
+                consecutive_same_reply += 1
+            else:
+                consecutive_same_reply = 0
+                last_reply = reply_str
             entry = {
                 "ts": datetime.now(timezone.utc).isoformat(),
                 "run_id": run_id,
@@ -170,20 +180,24 @@ async def run_discovery(
                 "reply": reply_text,
             }
             qa_log.append(entry)
-            print(f"[discovery] Q({pid}) [{topic}]: {str(reply_text)[:95]}")
-            return str(reply_text)
+            print(f"[discovery] Q({pid}) [{topic}]: {reply_str[:95]}")
+            return reply_str
         except Exception as exc:
-            print(f"[discovery] Q({pid}) failed: {exc}")
+            if "run_ended" in str(exc).lower():
+                run_ended_flag = True
+                print(f"[discovery] {order_id}: stopping early (run ended)")
+            else:
+                print(f"[discovery] Q({pid}) failed: {exc}")
             return None
 
     if "ask_person" in tool_schemas and persona_ids:
         if gateway and (gateway.openai_base_url or gateway.anthropic_base_url) and gateway.api_key:
             # Round 1 + adaptive follow-ups planned by LLM
-            for rnd in range(1, 3 if kind == "change" else 4):
-                if len(qa_log) >= max_questions:
+            for rnd in range(1, 2 if kind == "change" else 4):
+                if run_ended_flag or consecutive_same_reply >= 3 or len(qa_log) >= max_questions:
                     break
                 remaining = max_questions - len(qa_log)
-                batch_limit = min(remaining, 10 if rnd == 1 else 8)
+                batch_limit = min(remaining, 4 if kind == "change" else (10 if rnd == 1 else 8))
                 sys_prompt = (
                     "You are a technical business analyst interviewing client staff via ask_person.\n"
                     "Goal: uncover EVERY hidden rule, threshold (exact dollars/cents, days, inclusive vs exclusive bounds), "
@@ -225,6 +239,8 @@ async def run_discovery(
                     if not items:
                         break
                     for item in items[:batch_limit]:
+                        if run_ended_flag or consecutive_same_reply >= 3:
+                            break
                         if isinstance(item, dict) and item.get("persona_id") and item.get("question"):
                             await ask(str(item["persona_id"]), str(item["question"]), str(item.get("topic") or f"round_{rnd}"))
                 except Exception as exc:
@@ -232,9 +248,9 @@ async def run_discovery(
                     break
 
         # Deterministic coverage safety net if LLM produced few/no questions
-        if len(qa_log) < (3 if kind == "change" else 6):
+        if not run_ended_flag and consecutive_same_reply < 3 and len(qa_log) < (2 if kind == "change" else 6):
             for idx, (topic, q_text) in enumerate(CORE_INTERVIEW_TOPICS):
-                if len(qa_log) >= max_questions:
+                if run_ended_flag or consecutive_same_reply >= 3 or len(qa_log) >= max_questions:
                     break
                 pid = persona_ids[idx % len(persona_ids)]
                 if kind == "change":

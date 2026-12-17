@@ -128,7 +128,7 @@ class GitBotManager:
             return []
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            return data if isinstance(data, list) else []
+            return data if isinstance(data, list) else [] # type: ignore
         except Exception:
             return []
 
@@ -222,7 +222,7 @@ class GitBotManager:
                     create_resp.raise_for_status()
                     repo_data = create_resp.json()
 
-            html_url = str(repo_data.get("html_url") or f"https://github.com/{login}/{repo_name}")
+            html_url = str(repo_data.get("html_url") or f"https://github.com/{login}/{repo_name}") # type: ignore
             clean_clone_url = f"https://github.com/{login}/{repo_name}.git"
             existing_remotes = await self._run_git_async(repo_path, ["remote"])
             if "origin" in existing_remotes.splitlines():
