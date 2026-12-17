@@ -81,12 +81,11 @@ def _strip_fences_and_parse(text: str) -> dict[str, Any]:
         if lines and lines[-1].strip().startswith("```"):
             lines = lines[:-1]
         cleaned = "\n".join(lines).strip()
-    if not cleaned.startswith("{"):
-        start = cleaned.find("{")
-        end = cleaned.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            cleaned = cleaned[start : end + 1]
-    parsed = json.loads(cleaned)
+    start = cleaned.find("{")
+    if start != -1:
+        parsed, _ = json.JSONDecoder().raw_decode(cleaned[start:])
+    else:
+        parsed = json.loads(cleaned)
     if not isinstance(parsed, dict):
         raise ValueError(f"Expected JSON object from LLM, got {type(parsed).__name__}")
     return parsed
@@ -365,7 +364,7 @@ class ModelGatewayClient:
                     model = fallback_models.pop(0)
                     effective_max_tokens = max(max_tokens, 1024) if ("2.5-pro" in model or "gemini-3" in model) else max_tokens
                     continue
-                if any(tok in msg for tok in ("429", "503", "502", "rate", "timeout", "expecting value", "empty")):
+                if any(tok in msg for tok in ("429", "503", "502", "rate", "timeout", "expecting value", "empty", "extra data")):
                     if "expecting value" in msg and fallback_models:
                         model = fallback_models.pop(0)
                         effective_max_tokens = max(max_tokens, 1024) if ("2.5-pro" in model or "gemini-3" in model) else max_tokens

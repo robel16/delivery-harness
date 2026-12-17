@@ -4,10 +4,18 @@ import hashlib
 import hmac
 import time
 
+from app.agents.app_shell import extract_cents_from_record
 from app.config import load_config
 from app.factory.auth import verify_standard_webhooks
-from app.llm.gateway import ModelGatewayClient
+from app.llm.gateway import ModelGatewayClient, _strip_fences_and_parse
 from app.storage.state import HarnessState, OrderRecord
+
+
+def test_app_shell_and_json_helpers():
+    assert extract_cents_from_record({"amount_cents": 1250}) == 1250
+    assert extract_cents_from_record({"amount": "12.50"}) == 1250
+    parsed = _strip_fences_and_parse('Here is JSON:\n```json\n{"ok": true}\n```\nTrailing {ignored}')
+    assert parsed == {"ok": True}
 
 
 def test_standard_webhooks_whsec_verification():

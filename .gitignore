@@ -11,4 +11,5 @@ __pycache__/
 products/
 holdouts/
 suggestion/
+walkthrough.md
 *.log

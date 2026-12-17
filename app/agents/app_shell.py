@@ -52,7 +52,29 @@ def parse_cents(value: Any, *, field_name: str = "amount", allow_zero: bool = Tr
     return cents
 
 
-def extract_cents_from_record(rec: dict[str, Any], candidates: tuple[str, ...]) -> int | None:
+DEFAULT_MONEY_KEYS: tuple[str, ...] = (
+    "amount_cents",
+    "paid_cents",
+    "price_cents",
+    "unit_price_cents",
+    "total_cents",
+    "refund_cents",
+    "credit_cents",
+    "amount",
+    "paid",
+    "price_paid",
+    "unit_price",
+    "price",
+    "total",
+    "subtotal",
+    "value",
+)
+
+
+def extract_cents_from_record(
+    rec: dict[str, Any],
+    candidates: tuple[str, ...] = DEFAULT_MONEY_KEYS,
+) -> int | None:
     """Safely locate and convert a monetary field from an API record (cents vs dollars explicit)."""
     for key in candidates:
         if key in rec and rec[key] is not None:

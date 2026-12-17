@@ -56,6 +56,7 @@ class GitBotManager:
     def __init__(self, config: HarnessConfig | None = None) -> None:
         self.config = config or load_config()
         self._verified_login: str | None = None
+        self._known_repos: dict[str, RepoInfo] = {}
 
     @property
     def bot_name(self) -> str:
@@ -190,6 +191,9 @@ class GitBotManager:
 
         # Mode 2: Live GitHub Bot public repository
         if self.config.github_token:
+            if repo_name in self._known_repos and self._known_repos[repo_name].local_path == repo_path:
+                return self._known_repos[repo_name]
+
             login = self._verified_login
             if not login:
                 info = await self.verify_bot_identity()
@@ -197,32 +201,38 @@ class GitBotManager:
 
             desc = description or f"Verified Delivery Harness build for {client_name} ({product_id}, run {run_id})"
             async with httpx.AsyncClient(timeout=20.0) as client:
-                create_resp = await client.post(
-                    "https://api.github.com/user/repos",
+                get_first = await client.get(
+                    f"https://api.github.com/repos/{login}/{repo_name}",
                     headers=self._github_headers(),
-                    json={
-                        "name": repo_name,
-                        "description": desc[:250],
-                        "private": False,
-                        "auto_init": False,
-                    },
                 )
-                if create_resp.status_code == 422:
-                    # Already exists on idempotent retry or name collision; verify ownership
-                    get_resp = await client.get(
-                        f"https://api.github.com/repos/{login}/{repo_name}",
+                if get_first.status_code == 200:
+                    repo_data = get_first.json()
+                else:
+                    create_resp = await client.post(
+                        "https://api.github.com/user/repos",
                         headers=self._github_headers(),
+                        json={
+                            "name": repo_name,
+                            "description": desc[:250],
+                            "private": False,
+                            "auto_init": False,
+                        },
                     )
-                    if get_resp.status_code == 200:
-                        repo_data = get_resp.json()
+                    if create_resp.status_code == 422:
+                        get_resp = await client.get(
+                            f"https://api.github.com/repos/{login}/{repo_name}",
+                            headers=self._github_headers(),
+                        )
+                        if get_resp.status_code == 200:
+                            repo_data = get_resp.json()
+                        else:
+                            create_resp.raise_for_status()
+                            repo_data = {}
                     else:
                         create_resp.raise_for_status()
-                        repo_data = {}
-                else:
-                    create_resp.raise_for_status()
-                    repo_data = create_resp.json()
+                        repo_data = create_resp.json()
 
-            html_url = str(repo_data.get("html_url") or f"https://github.com/{login}/{repo_name}") # type: ignore
+            html_url = str(repo_data.get("html_url") or f"https://github.com/{login}/{repo_name}")
             clean_clone_url = f"https://github.com/{login}/{repo_name}.git"
             existing_remotes = await self._run_git_async(repo_path, ["remote"])
             if "origin" in existing_remotes.splitlines():
@@ -230,7 +240,7 @@ class GitBotManager:
             else:
                 await self._run_git_async(repo_path, ["remote", "add", "origin", clean_clone_url])
 
-            return RepoInfo(
+            info = RepoInfo(
                 product_id=product_id,
                 repo_name=repo_name,
                 local_path=repo_path,
@@ -238,6 +248,8 @@ class GitBotManager:
                 git_remote_url=clean_clone_url,
                 mode="github",
             )
+            self._known_repos[repo_name] = info
+            return info
 
         # Mode 3: Offline / unit-test local git repo
         return RepoInfo(
