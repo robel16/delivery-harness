@@ -360,10 +360,13 @@ async def run_simulation(use_adversary: bool = False) -> None:
                 },
                 virtual_now="2026-12-18T11:00:00Z",
             )
-            for _ in range(90):
+            last_chg = None
+            for _ in range(180):
                 st2 = await srv.order_status("sim-change-1")
-                if st2["state"] in ("live", "failed"):
+                if st2 != last_chg:
                     print(f"[sim] change order_status -> {st2}")
+                    last_chg = st2
+                if st2["state"] in ("live", "failed"):
                     break
                 await asyncio.sleep(1.0)
 

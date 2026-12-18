@@ -263,7 +263,7 @@ class ModelGatewayClient:
             )
         # discovery / extractor
         return (
-            pick(["gpt-4o-mini", "claude-haiku", "gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite"])
+            pick(["gpt-4o-mini", "claude-haiku", "gemini-2.5-flash", "gemini-3-flash-preview"])
             or models[0]
         )
 
