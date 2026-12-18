@@ -315,6 +315,14 @@ async def submit_order(
     if existing_order is not None and existing_order.run_id == run_id and order_id in state.order_responses:
         return state.order_responses[order_id]
 
+    mcp_url = str((world or {}).get("mcp_url") or "").strip()
+    if not mcp_url.startswith(("http://", "https://")):
+        return {
+            "accepted": False,
+            "product_id": product_id or "",
+            "message": "Invalid world.mcp_url: must be an http:// or https:// URL",
+        }
+
     resolved_product_id = product_id or f"prod-{uuid.uuid4().hex[:8]}"
     record = OrderRecord(
         order_id=order_id,
@@ -352,10 +360,10 @@ async def submit_order(
 
 
 @mcp.tool
-async def order_status(order_id: str) -> dict[str, Any]:
-    """Check build/deployment status of an order."""
+async def order_status(order_id: str, run_id: str | None = None) -> dict[str, Any]:
+    """Check build/deployment status of an order (optionally scoped by run_id)."""
     rec = state.orders.get(order_id)
-    if not rec:
+    if not rec or (run_id and rec.run_id != run_id):
         return {"state": "failed", "stage": "unknown", "note": f"Order {order_id} not found"}
     out: dict[str, Any] = {
         "state": rec.state,
