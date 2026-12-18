@@ -138,15 +138,32 @@ class ModelGatewayClient:
                 pass
         return self.config.budget_usd
 
-    def remaining_budget_usd(self) -> float | None:
+    @property
+    def per_run_budget_usd(self) -> float | None:
+        return self.config.per_run_budget_usd
+
+    def remaining_budget_usd(self, run_id: str = "") -> float | None:
         if self.budget_usd is None or self.state is None:
             return self.budget_usd
-        return max(0.0, self.budget_usd - self.state.spend_usd)
+        total_used = self.state.get_total_spend(self.config.budget_window_start)
+        rem_total = max(0.0, self.budget_usd - total_used)
+        if run_id and self.per_run_budget_usd is not None:
+            rem_run = max(0.0, self.per_run_budget_usd - self.state.get_run_spend(run_id))
+            return min(rem_total, rem_run)
+        return rem_total
 
-    def can_spend(self, reserve_ratio: float = 0.0) -> bool:
-        if self.budget_usd is None or self.state is None:
+    def can_spend(self, reserve_ratio: float = 0.0, run_id: str = "") -> bool:
+        if self.state is None:
             return True
-        return self.state.spend_usd < (self.budget_usd * (1.0 - reserve_ratio))
+        if self.budget_usd is not None:
+            total_used = self.state.get_total_spend(self.config.budget_window_start)
+            if total_used >= (self.budget_usd * (1.0 - reserve_ratio)):
+                return False
+        if run_id and self.per_run_budget_usd is not None:
+            run_used = self.state.get_run_spend(run_id)
+            if run_used >= (self.per_run_budget_usd * (1.0 - reserve_ratio)):
+                return False
+        return True
 
     async def discover_models(self) -> list[str]:
         if self._available_models is not None:
@@ -226,7 +243,7 @@ class ModelGatewayClient:
 
         # Prefer high-reliability coding models (and on Google endpoint, gemini-2.5-flash avoids 2-RPM pro caps)
         builder_model = (
-            pick(["claude-sonnet", "gpt-4.1", "gpt-4o", "gemini-2.5-flash", "gemini-3-flash", "gemini-2.5-pro"])
+            pick(["gpt-4.1-mini", "gpt-4o-mini", "claude-sonnet", "gpt-4.1", "gpt-4o", "gemini-2.5-flash", "gemini-3-flash", "gemini-2.5-pro"])
             or models[0]
         )
         if role == "builder":
@@ -264,9 +281,9 @@ class ModelGatewayClient:
         max_tokens: int = 4096,
         reserve_ratio: float = 0.0,
     ) -> tuple[dict[str, Any], LLMCallResult]:
-        if not self.can_spend(reserve_ratio=reserve_ratio):
+        if not self.can_spend(reserve_ratio=reserve_ratio, run_id=run_id):
             raise RuntimeError(
-                f"Budget guard triggered (spend={self.state.spend_usd:.4f}, budget={self.budget_usd})"
+                f"Budget guard triggered (run={run_id}, total_budget={self.budget_usd}, per_run={self.per_run_budget_usd})"
             )
 
         model = await self.select_model(role)

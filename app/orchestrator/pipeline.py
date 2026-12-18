@@ -382,7 +382,10 @@ class DeliveryOrchestrator:
             )
             if gate_res.passed:
                 break
-            if attempt < 2 and self.gateway.can_spend(reserve_ratio=0.15):
+            current_code = engine_path.read_text(encoding="utf-8")
+            if current_code.strip() == CONSERVATIVE_FALLBACK_ENGINE.strip():
+                break
+            if attempt < 2 and self.gateway.can_spend(reserve_ratio=0.15, run_id=run_id):
                 rep_issue = await self.git_bot.create_issue(
                     repo,
                     title=f"Repair gate failures ({version}, attempt {attempt + 1})",

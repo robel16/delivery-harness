@@ -47,11 +47,25 @@ class GateMockWorld:
         elif "get_ticket" in lower:
             tid = args.get("ticket_id") or "tkt-1"
             tickets = self.state.get("tickets") or {}
-            res = tickets.get(tid, self.state.get("default_ticket") or {"ticket_id": tid, "customer": "cust-1", "body": ""})
+            res = tickets.get(
+                tid,
+                self.state.get("default_ticket")
+                or {"ticket_id": tid, "customer": "cust-1", "order_id": "ord-1", "body": "", "text": ""},
+            )
         elif "get_order" in lower or lower == "payments_get":
             oid = args.get("order_id") or "ord-1"
             orders = self.state.get("orders") or {}
-            res = orders.get(oid, self.state.get("default_order") or {"order_id": oid, "customer": "cust-1", "paid_cents": 10000, "lines": []})
+            res = orders.get(
+                oid,
+                self.state.get("default_order")
+                or {
+                    "order_id": oid,
+                    "customer": "cust-1",
+                    "paid_cents": 10000,
+                    "delivered_on": "2026-12-17T00:00:00Z",
+                    "lines": [{"line_id": "ln-1", "name": "Item", "paid_cents": 10000}],
+                },
+            )
         elif "find_orders" in lower or "search" in lower:
             res = {"orders": list((self.state.get("orders") or {}).values())}
         elif "customer_returns" in lower:
@@ -277,7 +291,18 @@ def test_scenarios_cover_mold_rules():
                 # Pre-seed pending approval for duplicate-webhook test
                 if sc.get("repeat_same_webhook"):
                     aid = str((sc.get("payload") or {}).get("approval_id") or "appr-dup-1")
-                    state.save_pending_approval(aid, {"action": "refund", "order_id": "ord-dup", "amount_cents": 30000, "customer": "cust-1"})
+                    state.save_pending_approval(
+                        aid,
+                        {
+                            "action": "refund",
+                            "action_type": "refund",
+                            "order_id": "ord-dup",
+                            "line_id": "ln-dup",
+                            "amount": 30000,
+                            "amount_cents": 30000,
+                            "customer": "cust-1",
+                        },
+                    )
                 ctx = ProductContext(
                     product_id=product_id,
                     version=version,
@@ -478,7 +503,7 @@ def test_scenarios_cover_mold_rules():
         failed = [c for c in case_results if not c["passed"]]
         passed_cnt = len(case_results) - len(failed)
         summary = "All examiner checks passed." if not failed else ", ".join(
-            f"{c['case_id']} ({c['reason']})" for c in failed[:5]
+            f"{c['case_id']} ({c['reason']})" for c in failed[:8]
         )
 
         return GateResult(

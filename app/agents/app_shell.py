@@ -254,6 +254,12 @@ class ProductContext:
                             val = val.lstrip("#")
                         out[req_key] = val
                         break
+                if req_key not in out:
+                    if req_key == "line_id" and out.get("order_id"):
+                        out["line_id"] = str(out["order_id"])
+                    elif req_key == "idempotency_key":
+                        seed = out.get("order_id") or out.get("ticket_id") or out.get("channel") or "auto"
+                        out["idempotency_key"] = f"{tool_name}:{seed}"
         # Strip leading '#' on channel names when present
         if "channel" in out and isinstance(out["channel"], str):
             out["channel"] = out["channel"].lstrip("#")

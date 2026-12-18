@@ -255,6 +255,25 @@ class HarnessState:
                 (product_id, json.dumps(mold), now),
             )
 
+    def get_run_spend(self, run_id: str) -> float:
+        with self._db_lock, closing(self._connect()) as conn, conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(cost_usd), 0.0) FROM ledger WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            return float(row[0] or 0.0) if row else 0.0
+
+    def get_total_spend(self, since_iso: str = "") -> float:
+        with self._db_lock, closing(self._connect()) as conn, conn:
+            if since_iso:
+                row = conn.execute(
+                    "SELECT COALESCE(SUM(cost_usd), 0.0) FROM ledger WHERE created_at >= ?",
+                    (since_iso,),
+                ).fetchone()
+            else:
+                row = conn.execute("SELECT COALESCE(SUM(cost_usd), 0.0) FROM ledger").fetchone()
+            return float(row[0] or 0.0) if row else 0.0
+
     def record_ledger(
         self,
         *,

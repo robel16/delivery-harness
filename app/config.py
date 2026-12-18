@@ -34,6 +34,8 @@ class HarnessConfig:
     model_anthropic_base_url: str
     model_api_key: str
     budget_usd: float | None
+    per_run_budget_usd: float | None
+    budget_window_start: str
     fallback_openai_base_url: str
     fallback_openai_api_key: str
     extractor_model: str
@@ -85,13 +87,21 @@ class HarnessConfig:
 
 def load_config() -> HarnessConfig:
     workdir = get_workdir()
-    budget_raw = os.environ.get("SIMHOURS_BUDGET_USD", "").strip()
+    budget_raw = os.environ.get("SIMHOURS_BUDGET_USD", "").strip() or os.environ.get("TOTAL_BUDGET_USD", "").strip()
     budget_usd: float | None = None
     if budget_raw:
         try:
             budget_usd = float(budget_raw)
         except ValueError:
             budget_usd = None
+
+    per_run_raw = os.environ.get("PER_RUN_BUDGET_USD", "").strip()
+    per_run_budget_usd: float | None = None
+    if per_run_raw:
+        try:
+            per_run_budget_usd = float(per_run_raw)
+        except ValueError:
+            per_run_budget_usd = None
 
     return HarnessConfig(
         base_dir=BASE_DIR,
@@ -110,6 +120,8 @@ def load_config() -> HarnessConfig:
         model_anthropic_base_url=os.environ.get("SIMHOURS_MODEL_ANTHROPIC_BASE_URL", "").strip(),
         model_api_key=os.environ.get("SIMHOURS_MODEL_API_KEY", "").strip(),
         budget_usd=budget_usd,
+        per_run_budget_usd=per_run_budget_usd,
+        budget_window_start=os.environ.get("BUDGET_WINDOW_START", "").strip(),
         fallback_openai_base_url=os.environ.get("OPENAI_BASE_URL", "").strip(),
         fallback_openai_api_key=os.environ.get("OPENAI_API_KEY", "").strip(),
         extractor_model=os.environ.get("EXTRACTOR_MODEL", "gemini-2.5-flash").strip(),

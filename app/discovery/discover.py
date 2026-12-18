@@ -147,7 +147,7 @@ async def run_discovery(
     # 4. Adaptive Persona Interviews
     qa_log: list[dict[str, Any]] = []
     seen_q: set[tuple[str, str]] = set()
-    max_questions = 4 if kind == "change" else 24
+    max_questions = 4 if kind == "change" else 16
     run_ended_flag = False
     consecutive_same_reply = 0
     last_reply: str | None = None
@@ -193,11 +193,11 @@ async def run_discovery(
     if "ask_person" in tool_schemas and persona_ids:
         if gateway and (gateway.openai_base_url or gateway.anthropic_base_url) and gateway.api_key:
             # Round 1 + adaptive follow-ups planned by LLM
-            for rnd in range(1, 2 if kind == "change" else 4):
+            for rnd in range(1, 2 if kind == "change" else 3):
                 if run_ended_flag or consecutive_same_reply >= 3 or len(qa_log) >= max_questions:
                     break
                 remaining = max_questions - len(qa_log)
-                batch_limit = min(remaining, 4 if kind == "change" else (10 if rnd == 1 else 8))
+                batch_limit = min(remaining, 4 if kind == "change" else (10 if rnd == 1 else 6))
                 sys_prompt = (
                     "You are a technical business analyst interviewing client staff via ask_person.\n"
                     "Goal: uncover EVERY hidden rule, threshold (exact dollars/cents, days, inclusive vs exclusive bounds), "
