@@ -208,3 +208,21 @@ class DeploymentManager:
             return
         async with self._switch_lock:
             slot.in_flight = max(0, slot.in_flight - 1)
+
+    async def rollback(self, product_id: str, target_version: str | None) -> bool:
+        if not target_version:
+            return False
+        async with self._switch_lock:
+            slot = (self.slots.get(product_id) or {}).get(target_version)
+            if not slot:
+                return False
+            self.active_version[product_id] = target_version
+            self.live_apps[product_id] = slot.app
+            if self.state:
+                self.state.save_active_version(
+                    product_id,
+                    target_version,
+                    repo_url=slot.repo_url,
+                    commit_sha=slot.commit_sha,
+                )
+            return True

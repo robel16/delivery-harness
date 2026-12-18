@@ -83,9 +83,12 @@ class SimHoursAuthMiddleware(BaseHTTPMiddleware):
         if request.url.path == "/health" or request.url.path.startswith("/webhooks/"):
             return await call_next(request)
 
+        if os.environ.get("SANDBOX_NO_AUTH") == "1":
+            return await call_next(request)
+
         secret = os.environ.get("SIMHOURS_SECRET", "").strip()
         if not secret:
-            if os.environ.get("SANDBOX_NO_AUTH") == "1" or os.environ.get("SIMHOURS_WORKDIR"):
+            if os.environ.get("SIMHOURS_WORKDIR"):
                 return await call_next(request)
             return JSONResponse({"error": "Server secret not configured"}, status_code=500)
 

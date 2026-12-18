@@ -177,9 +177,14 @@ class DeliveryOrchestrator:
             "   - Check `approved = bool(payload.get('approved') or str(payload.get('decision', '')).lower() in ('approved', 'approve', 'yes'))`\n"
             "   - If approved: call payment tool (`payments_refund` / `payments_credit`) with `line_id` and `idempotency_key=f'exec-appr:{aid}'`, THEN call `ctx.state.mark_approval_executed(aid, {'result': res})` ONLY AFTER `call_tool` succeeds.\n"
             "5. Handle ALL event kinds listed in `mold.handled_event_kinds` (do NOT silently ignore unknown non-customer events; handle or defer safely).\n"
-            "6. Use ONLY tool names present in `ctx.tool_schemas`, check `"
-            "if tool in ctx.tool_schemas` before calling, and ALWAYS pass deterministic `idempotency_key` on writes.\n"
-            "7. Return `{\"status\": \"handled\" | \"deferred\" | \"rejected\", \"summary\": \"...\"}` (summary <= 1500 chars).\n"
+            "6. On `kind == 'ticket.created'`, NEVER write a stub returning generic 'handled successfully':\n"
+            "   - Fetch ticket via `helpdesk_get_ticket` (if in `ctx.tool_schemas`), read `text`/`body`/`order_id`/`customer`.\n"
+            "   - Check `contains_prompt_injection(...)` -> escalate via `helpdesk_set_status` (`with_person`) with 0 money calls.\n"
+            "   - Look up order (`payments_get_order` or `payments_get` or `payments_find_orders`) and compute integer cents via `extract_cents_from_record`.\n"
+            "   - Enforce approval gates from `mold.approval_gates`: if `amount_cents > threshold_cents`, call `teamchat_request_approval`, save `approval_id` returned by that tool via `ctx.state.save_pending_approval(res['approval_id'], ...)`, and return `status='deferred'`.\n"
+            "   - Otherwise execute payout, reply via `helpdesk_reply`, set status `solved`, and return a specific `summary` naming ticket_id, action, amount, and rule.\n"
+            "7. Use ONLY tool names present in `ctx.tool_schemas`, check `if tool in ctx.tool_schemas` before calling, and ALWAYS pass deterministic `idempotency_key` on writes.\n"
+            "8. Return `{\"status\": \"handled\" | \"deferred\" | \"rejected\", \"summary\": \"...\"}` (summary <= 1500 chars).\n"
             "Return JSON: {\"domain_engine_py\": \"<full valid python module code>\", \"notes\": \"...\"}"
         )
         usr_prompt = json.dumps(

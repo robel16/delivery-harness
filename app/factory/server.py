@@ -241,20 +241,25 @@ async def run_order_pipeline(record: OrderRecord) -> None:
             release_payload["endpoints"] = {"health": f"{config.public_base_url}/health"}
 
         print(f"[pipeline] {record.order_id}: reporting live ({version}, sha={outcome.commit_sha[:7]}) ...")
-        if record.kind == "change":
-            change_args: dict[str, Any] = {
-                "order_id": record.order_id,
-                "version": version,
-                "commit_sha": outcome.commit_sha,
-            }
-            if config.public_base_url.startswith("https://") and not config.relay_key:
-                change_args["endpoints"] = {"health": f"{config.public_base_url}/health"}
-            await factory_world.call("report_change_live", change_args)
-        else:
-            await factory_world.call(
-                "mark_build_complete",
-                {"order_id": record.order_id, "release": release_payload},
-            )
+        try:
+            if record.kind == "change":
+                change_args: dict[str, Any] = {
+                    "order_id": record.order_id,
+                    "version": version,
+                    "commit_sha": outcome.commit_sha,
+                }
+                if config.public_base_url.startswith("https://") and not config.relay_key:
+                    change_args["endpoints"] = {"health": f"{config.public_base_url}/health"}
+                await factory_world.call("report_change_live", change_args)
+            else:
+                await factory_world.call(
+                    "mark_build_complete",
+                    {"order_id": record.order_id, "release": release_payload},
+                )
+        except Exception:
+            if record.kind == "change" and prior_ver:
+                await deployer.rollback(record.product_id, prior_ver)
+            raise
 
         record.state = "live"
         record.stage = "complete"
