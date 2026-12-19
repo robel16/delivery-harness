@@ -75,13 +75,23 @@ async def _send_reply(relay_url: str, relay_key: str, client: Client, payload: d
         await client.call_tool("endpoint_reply", payload)
         return
     except Exception:
-        # If the long-lived SSE stream closed while handling a request, send via a fresh short-lived client
-        transport = StreamableHttpTransport(
-            url=relay_url,
-            headers={"Authorization": f"Bearer {relay_key}"},
-        )
-        async with Client(transport) as fresh_client:
-            await fresh_client.call_tool("endpoint_reply", payload)
+        pass
+    # If the long-lived SSE stream closed or relay returned a transient error, retry with fresh short-lived clients
+    last_exc: Exception | None = None
+    for attempt in range(4):
+        try:
+            transport = StreamableHttpTransport(
+                url=relay_url,
+                headers={"Authorization": f"Bearer {relay_key}"},
+            )
+            async with Client(transport) as fresh_client:
+                await fresh_client.call_tool("endpoint_reply", payload)
+                return
+        except Exception as exc:
+            last_exc = exc
+            await asyncio.sleep(0.8 * (attempt + 1))
+    if last_exc is not None:
+        raise last_exc
 
 
 async def _handle_and_reply(relay_url: str, relay_key: str, client: Client, item: dict[str, Any]) -> None:

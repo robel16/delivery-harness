@@ -147,6 +147,7 @@ async def run_discovery(
     # 4. Adaptive Persona Interviews
     qa_log: list[dict[str, Any]] = []
     seen_q: set[tuple[str, str]] = set()
+    seen_topics: set[tuple[str, str]] = set()
     max_questions = 4 if kind == "change" else 16
     run_ended_flag = False
     consecutive_same_reply = 0
@@ -157,9 +158,11 @@ async def run_discovery(
         if run_ended_flag or len(qa_log) >= max_questions or pid not in persona_ids:
             return None
         q_clean = question.strip()[:450]
-        if not q_clean or (pid, q_clean) in seen_q:
+        t_clean = topic.strip().lower()
+        if not q_clean or (pid, q_clean) in seen_q or (pid, t_clean) in seen_topics:
             return None
         seen_q.add((pid, q_clean))
+        seen_topics.add((pid, t_clean))
         try:
             res = await world.call("ask_person", {"persona_id": pid, "question": q_clean})
             reply_text = res.get("reply") if isinstance(res, dict) else str(res)
