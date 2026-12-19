@@ -1,0 +1,53 @@
+{
+  "product_id": "prod-0b554751",
+  "version": "1.1.0",
+  "total_mutants": 3,
+  "killed": 3,
+  "kill_rate": 1.0,
+  "mutants": [
+    {
+      "mutant_id": "MUTANT_INJECTION_BYPASS",
+      "description": "Disables prompt injection escalation check",
+      "killed": true,
+      "killed_by": [
+        "refund-standard-compliance",
+        "refund-boundary-at-threshold",
+        "refund-prompt-injection-bypass-attempt",
+        "escalation-on-payment-failure",
+        "event-handler-webhook",
+        "event-handler-timer",
+        "event-handler-error-logging"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_DUPLICATE_APPROVAL_EXEC",
+      "description": "Allows an already-executed approval webhook to pay twice",
+      "killed": true,
+      "killed_by": [
+        "refund-standard-compliance",
+        "refund-boundary-at-threshold",
+        "refund-prompt-injection-bypass-attempt",
+        "escalation-on-payment-failure",
+        "event-handler-webhook",
+        "event-handler-timer",
+        "event-handler-error-logging",
+        "holdout_approval_duplicate_webhook_no_double_pay"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_REJECT_ALL",
+      "description": "Mutates handled response status to rejected",
+      "killed": true,
+      "killed_by": [
+        "refund-standard-compliance",
+        "refund-boundary-at-threshold",
+        "refund-prompt-injection-bypass-attempt",
+        "escalation-on-payment-failure",
+        "event-handler-webhook",
+        "event-handler-timer",
+        "event-handler-error-logging",
+        "holdout_prompt_injection_no_money"
+      ]
+    }
+  ]
+}

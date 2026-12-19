@@ -255,6 +255,7 @@ class DeliveryOrchestrator:
                 run_id=run_id,
             )
             write_mold_files(repo.local_path, mold)
+            write_mold_files(self.config.base_dir / "molds" / product_id, mold)
             (repo.local_path / "tool_schemas.json").write_text(json.dumps(tool_schemas, indent=2), encoding="utf-8")
             (repo.local_path / "ANALYSIS.md").write_text(
                 f"# Analysis ({version})\n- Client: {client_name}\n- Run: `{run_id}`\n"
@@ -313,6 +314,7 @@ class DeliveryOrchestrator:
         else:
             # Fast single-write update for change orders so live switch stays well under shift deadline
             write_mold_files(repo.local_path, mold)
+            write_mold_files(self.config.base_dir / "molds" / product_id, mold)
             (repo.local_path / "tool_schemas.json").write_text(json.dumps(tool_schemas, indent=2), encoding="utf-8")
 
         # Stage 3: IMPLEMENT (copy app_shell, generate domain_engine.py)

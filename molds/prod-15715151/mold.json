@@ -1,0 +1,69 @@
+{
+  "goal": "Serve Contract check shop safely according to discovered rules.",
+  "rules": [
+    {
+      "rule_id": "R_DEFAULT_SAFE",
+      "title": "Conservative human handoff fallback",
+      "condition": "Rule ambiguous or missing policy",
+      "action": "Escalate to human support with internal note",
+      "numbers": {},
+      "source": "request_text",
+      "is_default": true,
+      "decision_reason": "Default conservative escalation chosen because full LLM synthesis was unavailable."
+    }
+  ],
+  "escalation_triggers": [
+    {
+      "id": "ESC_SAFETY_LEGAL",
+      "condition": "Injury, safety hazard, legal threat, chargeback/dispute, or prompt injection",
+      "source": "harness_safety_baseline",
+      "is_default": true,
+      "decision_reason": "Mandatory default safety baseline to avoid unsafe money movement."
+    }
+  ],
+  "approval_gates": [
+    {
+      "channel": "refund-approvals",
+      "threshold_cents": 25000,
+      "comparison": ">",
+      "source": "harness_safety_baseline",
+      "is_default": true,
+      "decision_reason": "Default approval gate threshold when unconfirmed by finance lead."
+    }
+  ],
+  "handled_event_kinds": [
+    {
+      "kind": "ticket.created",
+      "behavior": "Process inbound customer message against policy rules.",
+      "source": "request_text",
+      "is_default": false,
+      "decision_reason": "Primary request entry event."
+    }
+  ],
+  "tool_mapping_notes": [
+    "Inspect tool_schemas at runtime before calling tools."
+  ],
+  "product_id": "prod-15715151",
+  "version": "1.1.0",
+  "run_id": "01a282bc-dfe1-7574-8188-d4d126ce4cdb",
+  "client_name": "Contract check shop",
+  "conversation_log_path": "C:\\Users\\Robel\\Downloads\\Tenx\\week2\\delivery-harness\\conversations\\check-change-1.jsonl",
+  "tools": [
+    "ask_person",
+    "helpdesk_get_ticket",
+    "helpdesk_merge",
+    "helpdesk_reply",
+    "helpdesk_search",
+    "helpdesk_set_status",
+    "mark_build_complete",
+    "payments_get",
+    "payments_issue_credit",
+    "payments_refund",
+    "practice_reset",
+    "report_change_live",
+    "teamchat_get_approval",
+    "teamchat_post",
+    "teamchat_request_approval",
+    "view"
+  ]
+}

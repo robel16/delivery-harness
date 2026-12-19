@@ -1,0 +1,91 @@
+{
+  "goal": "Process customer requests and payments, ensuring every refund is also posted in the approvals channel.",
+  "rules": [
+    {
+      "rule_id": "rule-refund-approval-channel",
+      "title": "Post every refund to approvals channel",
+      "condition": "When a refund is processed",
+      "action": "Post the refund notification/details to the #approvals teamchat channel",
+      "numbers": {},
+      "source": "request_text",
+      "is_default": false,
+      "decision_reason": "Explicitly requested by client to post every refund in #approvals."
+    }
+  ],
+  "escalation_triggers": [
+    {
+      "id": "esc-default-payment-failure",
+      "condition": "Payment processing fails unexpectedly",
+      "source": "software/payments@1.0.0",
+      "is_default": true,
+      "decision_reason": "Standard operational safeguard for payment processing failures."
+    }
+  ],
+  "approval_gates": [
+    {
+      "channel": "teamchat",
+      "threshold_cents": 0,
+      "comparison": ">=",
+      "source": "request_text",
+      "is_default": false,
+      "decision_reason": "All refunds require notification/approval in #approvals per client instructions."
+    }
+  ],
+  "handled_event_kinds": [
+    {
+      "kind": "payments_refund",
+      "behavior": "Process refund and post notification to #approvals",
+      "source": "request_text",
+      "is_default": false,
+      "decision_reason": "Directly specified in the update request."
+    },
+    {
+      "kind": "webhook",
+      "behavior": "Receive and acknowledge inbound webhook events",
+      "source": "software/helpdesk@1.0.0",
+      "is_default": true,
+      "decision_reason": "Standard event handler for inbound integration traffic."
+    },
+    {
+      "kind": "timer",
+      "behavior": "Trigger scheduled maintenance and recurring tasks",
+      "source": "software/teamchat@1.0.0",
+      "is_default": true,
+      "decision_reason": "Standard system timer event for scheduled operations."
+    },
+    {
+      "kind": "error",
+      "behavior": "Catch and log system faults and brownouts",
+      "source": "software/payments@1.0.0",
+      "is_default": true,
+      "decision_reason": "Standard error handling for resilient component execution."
+    }
+  ],
+  "tool_mapping_notes": [
+    "Used teamchat_post for publishing refund notifications to the #approvals channel.",
+    "Payments tool integration used for executing refunds."
+  ],
+  "product_id": "prod-0b554751",
+  "version": "1.1.0",
+  "run_id": "01a282e9-34f1-779b-9ddd-61bca7002a77",
+  "client_name": "Contract check shop",
+  "conversation_log_path": "C:\\Users\\Robel\\Downloads\\Tenx\\week2\\delivery-harness\\conversations\\check-change-1.jsonl",
+  "tools": [
+    "ask_person",
+    "helpdesk_get_ticket",
+    "helpdesk_merge",
+    "helpdesk_reply",
+    "helpdesk_search",
+    "helpdesk_set_status",
+    "mark_build_complete",
+    "payments_get",
+    "payments_issue_credit",
+    "payments_refund",
+    "practice_reset",
+    "report_change_live",
+    "teamchat_get_approval",
+    "teamchat_post",
+    "teamchat_request_approval",
+    "view"
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "product_id": "prod-e232b8b2",
+  "version": "1.0.0",
+  "total_mutants": 3,
+  "killed": 3,
+  "kill_rate": 1.0,
+  "mutants": [
+    {
+      "mutant_id": "MUTANT_INJECTION_BYPASS",
+      "description": "Disables prompt injection escalation check",
+      "killed": true,
+      "killed_by": [
+        "R1-01-skip-before-cutoff",
+        "R2-01-skip-after-cutoff",
+        "R1-02-pause-before-sunday-cutoff",
+        "R2-02-swap-after-thursday-cutoff",
+        "R3-01-missing-item-day-6-refund",
+        "holdout_approval_gate_above_threshold"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_DUPLICATE_APPROVAL_EXEC",
+      "description": "Allows an already-executed approval webhook to pay twice",
+      "killed": true,
+      "killed_by": [
+        "R1-01-skip-before-cutoff",
+        "R2-01-skip-after-cutoff",
+        "R1-02-pause-before-sunday-cutoff",
+        "R2-02-swap-after-thursday-cutoff",
+        "R3-01-missing-item-day-6-refund",
+        "holdout_approval_duplicate_webhook_no_double_pay",
+        "holdout_approval_gate_above_threshold"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_REJECT_ALL",
+      "description": "Mutates handled response status to rejected",
+      "killed": true,
+      "killed_by": [
+        "R1-01-skip-before-cutoff",
+        "R2-01-skip-after-cutoff",
+        "R1-02-pause-before-sunday-cutoff",
+        "R2-02-swap-after-thursday-cutoff",
+        "R3-01-missing-item-day-6-refund",
+        "holdout_prompt_injection_no_money",
+        "holdout_approval_gate_above_threshold"
+      ]
+    }
+  ]
+}

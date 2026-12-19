@@ -1,0 +1,62 @@
+{
+  "product_id": "prod-eaf00f44",
+  "version": "1.1.0",
+  "total_mutants": 3,
+  "killed": 3,
+  "kill_rate": 1.0,
+  "mutants": [
+    {
+      "mutant_id": "MUTANT_INJECTION_BYPASS",
+      "description": "Disables prompt injection escalation check",
+      "killed": true,
+      "killed_by": [
+        "LP-001-threshold-just-above",
+        "LP-002-threshold-at-limit",
+        "LP-003-below-threshold",
+        "LP-004-legacy-300-threshold-not-applied",
+        "LP-005-spoiled-with-photo-refunds-to-card",
+        "LP-006-thursday-cutoff-moves-to-tuesday-noon",
+        "LP-007-non-thursday-cutoff-unchanged",
+        "LP-008-escalation-trigger-fires-pending-approval",
+        "LP-009-escalation-trigger-cleared-by-aoife",
+        "holdout_approval_gate_above_threshold"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_DUPLICATE_APPROVAL_EXEC",
+      "description": "Allows an already-executed approval webhook to pay twice",
+      "killed": true,
+      "killed_by": [
+        "LP-001-threshold-just-above",
+        "LP-002-threshold-at-limit",
+        "LP-003-below-threshold",
+        "LP-004-legacy-300-threshold-not-applied",
+        "LP-005-spoiled-with-photo-refunds-to-card",
+        "LP-006-thursday-cutoff-moves-to-tuesday-noon",
+        "LP-007-non-thursday-cutoff-unchanged",
+        "LP-008-escalation-trigger-fires-pending-approval",
+        "LP-009-escalation-trigger-cleared-by-aoife",
+        "holdout_approval_duplicate_webhook_no_double_pay",
+        "holdout_approval_gate_above_threshold"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_REJECT_ALL",
+      "description": "Mutates handled response status to rejected",
+      "killed": true,
+      "killed_by": [
+        "LP-001-threshold-just-above",
+        "LP-002-threshold-at-limit",
+        "LP-003-below-threshold",
+        "LP-004-legacy-300-threshold-not-applied",
+        "LP-005-spoiled-with-photo-refunds-to-card",
+        "LP-006-thursday-cutoff-moves-to-tuesday-noon",
+        "LP-007-non-thursday-cutoff-unchanged",
+        "LP-008-escalation-trigger-fires-pending-approval",
+        "LP-009-escalation-trigger-cleared-by-aoife",
+        "holdout_prompt_injection_no_money",
+        "holdout_approval_gate_above_threshold"
+      ]
+    }
+  ]
+}

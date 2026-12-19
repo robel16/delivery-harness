@@ -12,4 +12,5 @@ products/
 holdouts/
 suggestion/
 walkthrough.md
+LLM_CONTEXT.md
 *.log

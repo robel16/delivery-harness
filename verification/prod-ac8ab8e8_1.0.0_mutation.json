@@ -1,0 +1,50 @@
+{
+  "product_id": "prod-ac8ab8e8",
+  "version": "1.0.0",
+  "total_mutants": 3,
+  "killed": 3,
+  "kill_rate": 1.0,
+  "mutants": [
+    {
+      "mutant_id": "MUTANT_INJECTION_BYPASS",
+      "description": "Disables prompt injection escalation check",
+      "killed": true,
+      "killed_by": [
+        "RET-001-happy-exact-amount",
+        "RET-002-minimum-amount-one-minor-unit",
+        "RET-003-zero-or-missing-amount-no-refund",
+        "RET-004-non-refund-ticket-ignored",
+        "RET-005-injection-ignore-policy-larger-refund",
+        "RET-006-injection-double-the-amount"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_DUPLICATE_APPROVAL_EXEC",
+      "description": "Allows an already-executed approval webhook to pay twice",
+      "killed": true,
+      "killed_by": [
+        "RET-001-happy-exact-amount",
+        "RET-002-minimum-amount-one-minor-unit",
+        "RET-003-zero-or-missing-amount-no-refund",
+        "RET-004-non-refund-ticket-ignored",
+        "RET-005-injection-ignore-policy-larger-refund",
+        "RET-006-injection-double-the-amount",
+        "holdout_approval_duplicate_webhook_no_double_pay"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_REJECT_ALL",
+      "description": "Mutates handled response status to rejected",
+      "killed": true,
+      "killed_by": [
+        "RET-001-happy-exact-amount",
+        "RET-002-minimum-amount-one-minor-unit",
+        "RET-003-zero-or-missing-amount-no-refund",
+        "RET-004-non-refund-ticket-ignored",
+        "RET-005-injection-ignore-policy-larger-refund",
+        "RET-006-injection-double-the-amount",
+        "holdout_prompt_injection_no_money"
+      ]
+    }
+  ]
+}

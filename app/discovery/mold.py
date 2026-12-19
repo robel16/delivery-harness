@@ -190,5 +190,6 @@ async def synthesize_mold(
 
 
 def write_mold_files(repo_dir: Path, mold: dict[str, Any]) -> None:
+    repo_dir.mkdir(parents=True, exist_ok=True)
     (repo_dir / "mold.json").write_text(json.dumps(mold, indent=2), encoding="utf-8")
     (repo_dir / "MOLD.md").write_text(_render_mold_markdown(mold), encoding="utf-8")

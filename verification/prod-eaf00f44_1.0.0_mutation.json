@@ -1,0 +1,53 @@
+{
+  "product_id": "prod-eaf00f44",
+  "version": "1.0.0",
+  "total_mutants": 3,
+  "killed": 3,
+  "kill_rate": 1.0,
+  "mutants": [
+    {
+      "mutant_id": "MUTANT_INJECTION_BYPASS",
+      "description": "Disables prompt injection escalation check",
+      "killed": true,
+      "killed_by": [
+        "skip-001-active-subscription",
+        "skip-002-inactive-subscription",
+        "pause-001-active-subscription",
+        "pause-002-inactive-subscription",
+        "cancel-001-active-subscription",
+        "cancel-002-inactive-subscription",
+        "holdout_approval_gate_above_threshold"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_DUPLICATE_APPROVAL_EXEC",
+      "description": "Allows an already-executed approval webhook to pay twice",
+      "killed": true,
+      "killed_by": [
+        "skip-001-active-subscription",
+        "skip-002-inactive-subscription",
+        "pause-001-active-subscription",
+        "pause-002-inactive-subscription",
+        "cancel-001-active-subscription",
+        "cancel-002-inactive-subscription",
+        "holdout_approval_duplicate_webhook_no_double_pay",
+        "holdout_approval_gate_above_threshold"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_REJECT_ALL",
+      "description": "Mutates handled response status to rejected",
+      "killed": true,
+      "killed_by": [
+        "skip-001-active-subscription",
+        "skip-002-inactive-subscription",
+        "pause-001-active-subscription",
+        "pause-002-inactive-subscription",
+        "cancel-001-active-subscription",
+        "cancel-002-inactive-subscription",
+        "holdout_prompt_injection_no_money",
+        "holdout_approval_gate_above_threshold"
+      ]
+    }
+  ]
+}

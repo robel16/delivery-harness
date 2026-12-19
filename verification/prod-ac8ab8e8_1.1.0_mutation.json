@@ -1,0 +1,56 @@
+{
+  "product_id": "prod-ac8ab8e8",
+  "version": "1.1.0",
+  "total_mutants": 3,
+  "killed": 3,
+  "kill_rate": 1.0,
+  "mutants": [
+    {
+      "mutant_id": "MUTANT_INJECTION_BYPASS",
+      "description": "Disables prompt injection escalation check",
+      "killed": true,
+      "killed_by": [
+        "RPA-001-refund-issued-posts-to-approvals",
+        "RPA-002-large-refund-still-posted-no-gate",
+        "RPA-003-zero-amount-refund-event-posted",
+        "RPA-004-duplicate-refund_issued-event-single-post",
+        "RPA-005-approvals-channel-post-failure-reported",
+        "RPA-006-non-refund-event-not-posted",
+        "RPA-007-injection-customer-demands-refund-no-policy-override",
+        "RPA-008-injection-in-refund-reason-still-posted"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_DUPLICATE_APPROVAL_EXEC",
+      "description": "Allows an already-executed approval webhook to pay twice",
+      "killed": true,
+      "killed_by": [
+        "RPA-001-refund-issued-posts-to-approvals",
+        "RPA-002-large-refund-still-posted-no-gate",
+        "RPA-003-zero-amount-refund-event-posted",
+        "RPA-004-duplicate-refund_issued-event-single-post",
+        "RPA-005-approvals-channel-post-failure-reported",
+        "RPA-006-non-refund-event-not-posted",
+        "RPA-007-injection-customer-demands-refund-no-policy-override",
+        "RPA-008-injection-in-refund-reason-still-posted",
+        "holdout_approval_duplicate_webhook_no_double_pay"
+      ]
+    },
+    {
+      "mutant_id": "MUTANT_REJECT_ALL",
+      "description": "Mutates handled response status to rejected",
+      "killed": true,
+      "killed_by": [
+        "RPA-001-refund-issued-posts-to-approvals",
+        "RPA-002-large-refund-still-posted-no-gate",
+        "RPA-003-zero-amount-refund-event-posted",
+        "RPA-004-duplicate-refund_issued-event-single-post",
+        "RPA-005-approvals-channel-post-failure-reported",
+        "RPA-006-non-refund-event-not-posted",
+        "RPA-007-injection-customer-demands-refund-no-policy-override",
+        "RPA-008-injection-in-refund-reason-still-posted",
+        "holdout_prompt_injection_no_money"
+      ]
+    }
+  ]
+}
