@@ -70,15 +70,26 @@ async def _dispatch_item(item: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-async def _handle_and_reply(client: Client, item: dict[str, Any]) -> None:
+async def _send_reply(relay_url: str, relay_key: str, client: Client, payload: dict[str, Any]) -> None:
+    try:
+        await client.call_tool("endpoint_reply", payload)
+        return
+    except Exception:
+        # If the long-lived SSE stream closed while handling a request, send via a fresh short-lived client
+        transport = StreamableHttpTransport(
+            url=relay_url,
+            headers={"Authorization": f"Bearer {relay_key}"},
+        )
+        async with Client(transport) as fresh_client:
+            await fresh_client.call_tool("endpoint_reply", payload)
+
+
+async def _handle_and_reply(relay_url: str, relay_key: str, client: Client, item: dict[str, Any]) -> None:
     msg_id = item["message_id"]
     tool_name = item.get("tool") or item.get("name") or item.get("method")
     try:
         output = await _dispatch_item(item)
-        await client.call_tool(
-            "endpoint_reply",
-            {"message_id": msg_id, "output": output},
-        )
+        await _send_reply(relay_url, relay_key, client, {"message_id": msg_id, "output": output})
         print(f"[relay] -> replied ok for {tool_name} ({msg_id})")
     except Exception as exc:
         import traceback
@@ -86,8 +97,10 @@ async def _handle_and_reply(client: Client, item: dict[str, Any]) -> None:
         traceback.print_exc()
         print(f"[relay] !! error handling {tool_name}: {exc}")
         try:
-            await client.call_tool(
-                "endpoint_reply",
+            await _send_reply(
+                relay_url,
+                relay_key,
+                client,
                 {
                     "message_id": msg_id,
                     "error": {"code": "handler_error", "message": str(exc)[:450]},
@@ -127,7 +140,7 @@ async def run_relay_loop() -> None:
                     print(f"[relay] <- {tool_name} (message_id={msg_id}) keys={list(item.keys())}")
 
                     await client.call_tool("endpoint_inbox_ack", {"message_id": msg_id})
-                    asyncio.create_task(_handle_and_reply(client, item))
+                    asyncio.create_task(_handle_and_reply(relay_url, relay_key, client, item))
         except asyncio.CancelledError:
             raise
         except Exception as exc:

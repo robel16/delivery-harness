@@ -75,7 +75,7 @@ async def synthesize_mold(
             "2. Every rule MUST cite its exact source ('policy:<page>' or 'persona:<id>' or 'request_text').\n"
             "3. Any rule, threshold, channel, or fallback NOT explicitly confirmed by a source MUST set "
             "`is_default: true` and explain why in `decision_reason`.\n"
-            "4. Include non-customer event kinds (webhooks, timers, errors, system events) and approval gates.\n"
+            "4. Include non-customer event kinds (webhooks, timers, errors, system events) and approval gates. Note: Sim Hours inbound ticket events use kind='ticket.created' (and 'approval.decided').\n"
             "5. If `prior_mold` is given (a change order), preserve unaffected rules and apply the change cleanly.\n"
             "Return valid JSON matching keys:\n"
             "{\n"
@@ -87,20 +87,28 @@ async def synthesize_mold(
             '  "tool_mapping_notes": [str]\n'
             "}"
         )
+        compact_tools = [
+            {
+                "name": t.get("name"),
+                "required": (t.get("schema") or {}).get("required", []),
+                "props": list(((t.get("schema") or {}).get("properties") or {}).keys()),
+            }
+            for t in (discovery.get("tools") or [])
+        ]
         usr_prompt = json.dumps(
             {
                 "product_id": product_id,
                 "version": version,
                 "client_name": discovery.get("client_name"),
                 "request_text": request_text,
-                "tools": discovery.get("tools", []),
-                "tool_samples": discovery.get("tool_samples", {}),
+                "prior_mold": prior_mold,
                 "policies": discovery.get("policies", []),
                 "qa_log": discovery.get("qa_log", []),
-                "prior_mold": prior_mold,
+                "tools": compact_tools,
+                "tool_samples_preview": json.dumps(discovery.get("tool_samples", {}), default=str)[:1000],
             },
             default=str,
-        )[:16000]
+        )[:24000]
         try:
             mold, _ = await gateway.chat_json(
                 role="builder",
