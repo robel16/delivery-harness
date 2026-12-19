@@ -15,6 +15,7 @@ NON_RETRYABLE_CODES = (
     "tool_not_allowed",
     "unknown_tool",
     "run_ended",
+    "run_diverged",
 )
 
 
@@ -115,7 +116,7 @@ class WorldClient:
             if not any(code in msg for code in NON_RETRYABLE_CODES):
                 print(f"[world] {tool_name}({list(args.keys())}) failed: {exc}")
                 # Force clean session reconnect if transport/connection dropped
-                if "closed" in msg or "connect" in msg or "timeout" in msg or "stream" in msg:
+                if "closed" in msg or "connect" in msg or "timeout" in msg or "stream" in msg or "error response" in msg:
                     await self._reset_session()
             raise
 

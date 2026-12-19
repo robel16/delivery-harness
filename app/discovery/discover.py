@@ -200,13 +200,15 @@ async def run_discovery(
                 batch_limit = min(remaining, 4 if kind == "change" else (10 if rnd == 1 else 6))
                 sys_prompt = (
                     "You are a technical business analyst interviewing client staff via ask_person.\n"
-                    "Goal: uncover EVERY hidden rule, threshold (exact dollars/cents, days, inclusive vs exclusive bounds), "
-                    "approval channel name, human escalation rule, non-customer event handling, prompt-injection rule, "
-                    "tool argument details, and edge cases not written in the policy.\n"
-                    "Rules:\n"
+                    "Goal: uncover EVERY hidden rule, threshold (exact currency/cents, days, inclusive vs exclusive bounds), "
+                    "approval channel name, human escalation rule, special customer-segment rules (e.g. office/VIP), "
+                    "non-customer/scheduled/late-change events, prompt-injection rule, tool argument details, and policy contradictions.\n"
+                    "CRITICAL RULES:\n"
+                    "- Tailor each question to THAT persona's exact role and prior answers.\n"
+                    "- If a persona deflected ('Ask me about anything specific', 'What would you like to know?') or mentioned a segment/event "
+                    "(e.g. 'office customers', 'Monday deliveries', 'late packing list'), ask a CONCRETE follow-up about that exact thing!\n"
+                    "- NEVER ask a persona the same topic or rephrase a question they already answered.\n"
                     "- Ask ONE specific, short question per entry (<= 400 chars).\n"
-                    "- Never repeat an already-answered topic.\n"
-                    "- If someone deflected to another person or mentioned an unnamed cap/rule, follow up directly.\n"
                     "Return JSON: {\"questions\": [{\"persona_id\": \"...\", \"topic\": \"...\", \"question\": \"...\"}]}"
                 )
                 usr_prompt = json.dumps(
