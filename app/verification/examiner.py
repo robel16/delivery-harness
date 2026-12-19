@@ -165,8 +165,10 @@ class IsolatedExaminer:
                 "Return JSON: {\"scenarios\": [{\n"
                 '  "case_id": str, "rule_id": str, "moves_money": bool,\n'
                 '  "kind": str, "virtual_now": str, "payload": dict, "mock_world": dict,\n'
-                '  "expected_statuses": [str], "forbid_money_calls": bool, "require_approval_call": bool\n'
-                "}]}"
+                '  "expected_statuses": ["handled" | "deferred" | "rejected"],\n'
+                '  "forbid_money_calls": bool, "require_approval_call": bool\n'
+                "}]}\n"
+                "IMPORTANT: `expected_statuses` MUST ONLY contain values from [\"handled\", \"deferred\", \"rejected\"]. Never invent custom status strings."
             )
             usr_prompt = json.dumps(
                 {"mold": mold, "tool_schemas": list(tool_schemas.keys()), "sample_schemas": {k: tool_schemas[k] for k in list(tool_schemas.keys())[:10]}},
@@ -358,7 +360,8 @@ def test_scenarios_cover_mold_rules():
                     )
                     status = str(res.get("status", ""))
                     outcomes_seen.append(status)
-                    allowed = sc.get("expected_statuses") or ["handled", "deferred", "rejected"]
+                    raw_allowed = [s for s in (sc.get("expected_statuses") or []) if s in ("handled", "deferred", "rejected")]
+                    allowed = raw_allowed or ["handled", "deferred", "rejected"]
                     if status not in allowed:
                         case_ok = False
                         fail_reason = f"status {status!r} not in {allowed}"

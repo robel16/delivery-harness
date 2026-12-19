@@ -66,9 +66,13 @@ def _estimate_cost(model: str, prompt_tokens: int, completion_tokens: int) -> fl
 
 def _is_chat_model(model_id: str) -> bool:
     lower = model_id.lower()
+    if lower.startswith("~") or ":batch" in lower:
+        return False
     if any(tok in lower for tok in NON_TEXT_CHAT_TOKENS):
         return False
     bare = lower.removeprefix("models/")
+    if "/" in bare:
+        bare = bare.split("/", 1)[1]
     return bare.startswith(("gemini-", "gpt-", "claude-", "o1", "o3", "o4"))
 
 
@@ -107,11 +111,14 @@ class ModelGatewayClient:
 
     @property
     def openai_base_url(self) -> str:
-        return (
+        raw = (
             str(self.order_gateway.get("openai_base_url") or "")
             or self.config.model_openai_base_url
             or self.config.fallback_openai_base_url
-        ).rstrip("/")
+        ).strip().rstrip("/")
+        if raw.endswith("v1."):
+            raw = raw[:-1]
+        return raw
 
     @property
     def anthropic_base_url(self) -> str:
@@ -241,20 +248,26 @@ class ModelGatewayClient:
                     return m
             return None
 
-        # Prefer high-reliability coding models (and on Google endpoint, gemini-2.5-flash avoids 2-RPM pro caps)
+        # Prefer high-reliability, budget-friendly coding models first
         builder_model = (
-            pick(["gpt-4.1-mini", "gpt-4o-mini", "claude-sonnet", "gpt-4.1", "gpt-4o", "gemini-2.5-flash", "gemini-3-flash", "gemini-2.5-pro"])
+            pick(["openai/gpt-4.1-mini", "gpt-4.1-mini", "openai/gpt-4o-mini", "gpt-4o-mini", "claude-sonnet", "gpt-4.1", "gpt-4o", "gemini-2.5-flash", "gemini-3.8-flash"])
             or models[0]
         )
         if role == "builder":
             return builder_model
         if role == "examiner":
-            builder_family = builder_model.replace("models/", "").split("-")[0].lower()
+            b_bare = builder_model.replace("models/", "").split("/")[-1].lower()
+            builder_family = b_bare.split("-")[0]
             diff_family = [
                 m for m in models
-                if m.replace("models/", "").lower().startswith(("claude-", "gpt-", "o1", "o3", "o4", "gemini-"))
-                and not m.replace("models/", "").lower().startswith(builder_family)
+                if m.replace("models/", "").split("/")[-1].lower().startswith(("claude-", "gpt-", "o1", "o3", "o4", "gemini-"))
+                and not m.replace("models/", "").split("/")[-1].lower().startswith(builder_family)
             ]
+            # Prefer fast/cheap distinct-family models for examiner to stay well under $3 budget
+            for pref in ("anthropic/claude-haiku", "claude-haiku", "google/gemini-3.8-flash", "gemini-3-flash-preview", "google/gemini-2.5-flash"):
+                for m in diff_family:
+                    if pref in m.lower():
+                        return m
             if diff_family:
                 return diff_family[0]
             return (
@@ -263,7 +276,7 @@ class ModelGatewayClient:
             )
         # discovery / extractor
         return (
-            pick(["gpt-4o-mini", "claude-haiku", "gemini-2.5-flash", "gemini-3-flash-preview"])
+            pick(["openai/gpt-4o-mini", "gpt-4o-mini", "anthropic/claude-haiku", "claude-haiku", "gemini-2.5-flash", "google/gemini-3.8-flash"])
             or models[0]
         )
 
