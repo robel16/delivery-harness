@@ -87,14 +87,22 @@ async def synthesize_mold(
             '  "tool_mapping_notes": [str]\n'
             "}"
         )
-        compact_tools = [
-            {
-                "name": t.get("name"),
-                "required": (t.get("schema") or {}).get("required", []),
-                "props": list(((t.get("schema") or {}).get("properties") or {}).keys()),
-            }
-            for t in (discovery.get("tools") or [])
-        ]
+        tool_schemas = discovery.get("tool_schemas") or {}
+        compact_tools = []
+        for t in (discovery.get("tools") or list(tool_schemas.keys())):
+            if isinstance(t, dict):
+                name = t.get("name")
+                schema = t.get("schema") or tool_schemas.get(name) or {}
+            else:
+                name = str(t)
+                schema = tool_schemas.get(name) or {}
+            compact_tools.append(
+                {
+                    "name": name,
+                    "required": schema.get("required", []) if isinstance(schema, dict) else [],
+                    "props": list((schema.get("properties") or {}).keys()) if isinstance(schema, dict) else [],
+                }
+            )
         usr_prompt = json.dumps(
             {
                 "product_id": product_id,
