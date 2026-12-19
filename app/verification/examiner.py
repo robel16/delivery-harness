@@ -419,13 +419,24 @@ def test_scenarios_cover_mold_rules():
         git_bot: GitBotManager | None = None,
     ) -> GateResult:
         holdout_dir = self.config.holdouts_dir / product_id
-        scenarios = await self.generate_holdout_scenarios(
-            product_id=product_id,
-            run_id=run_id,
-            order_id=order_id,
-            mold=mold,
-            tool_schemas=tool_schemas,
-        )
+        cache_path = holdout_dir / f"scenarios_{version}.json"
+        if cache_path.exists():
+            try:
+                scenarios = json.loads(cache_path.read_text(encoding="utf-8"))
+            except Exception:
+                scenarios = []
+        else:
+            scenarios = []
+        if not scenarios:
+            scenarios = await self.generate_holdout_scenarios(
+                product_id=product_id,
+                run_id=run_id,
+                order_id=order_id,
+                mold=mold,
+                tool_schemas=tool_schemas,
+            )
+            holdout_dir.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(scenarios, indent=2), encoding="utf-8")
         self._write_holdout_suite(holdout_dir, mold, tool_schemas, scenarios)
 
         # Optionally commit holdout suite to isolated -checks repo (NEVER in products/!)

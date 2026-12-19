@@ -96,17 +96,28 @@ class WorldClient:
                 self._client_ctx = None
                 self._client = None
 
-    async def _reset_session(self) -> None:
-        await self.close()
+    async def _reset_session(self, failed_client: Client | None = None) -> None:
+        async with self._session_lock:
+            # Only close if another coroutine hasn't already replaced this failing client
+            if failed_client is not None and failed_client is not self._client:
+                return
+            if self._client_ctx is not None:
+                try:
+                    await self._client_ctx.__aexit__(None, None, None)
+                except Exception:
+                    pass
+                self._client_ctx = None
+                self._client = None
 
     @retry(
-        stop=stop_after_attempt(5),
-        wait=wait_exponential(multiplier=0.5, min=0.5, max=6),
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=0.3, min=0.3, max=2.0),
         retry=retry_if_exception(_is_retryable),
         reraise=True,
     )
     async def call(self, tool_name: str, arguments: dict[str, Any] | None = None) -> Any:
         args = arguments or {}
+        client: Client | None = None
         try:
             client = await self._get_session()
             raw = await client.call_tool(tool_name, args)
@@ -117,7 +128,7 @@ class WorldClient:
                 print(f"[world] {tool_name}({list(args.keys())}) failed: {exc}")
                 # Force clean session reconnect if transport/connection dropped
                 if "closed" in msg or "connect" in msg or "timeout" in msg or "stream" in msg or "error response" in msg:
-                    await self._reset_session()
+                    await self._reset_session(client)
             raise
 
     @retry(

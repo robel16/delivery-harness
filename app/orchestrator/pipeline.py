@@ -162,6 +162,8 @@ class DeliveryOrchestrator:
             "- `ctx.mold` (dict of the synthesized Mold rules, approval_gates, handled_event_kinds; NEVER use `ctx.tool_schemas.get('mold')`!)\n"
             "- `ctx.tool_schemas` (dict of exact tool schemas)\n"
             "- `await ctx.call_tool(name, args)` (validates & fits args)\n"
+            "- `await ctx.fetch_order(order_id=..., customer=...)` -> `dict | None` (automatically tries `payments_get_order`, `payments_get`, `orders_get`, and `payments_find_orders`; PREFER this over writing custom order lookup!)\n"
+            "- `ctx.order_cents(order)` -> `int | None` (synchronous helper that safely reads top-level cents or sums `order['lines']`)\n"
             "- `await ctx.extract_facts(text=..., instruction=..., run_id=ctx.mold.get('run_id', ''), order_id=...)` -> dict (note: `ctx.run_id` does NOT exist; also `extract_facts` returns `{}` in offline verification, so ALWAYS include deterministic keyword/regex fallback on `text`!)\n"
             "- `ctx.state.save_pending_approval(aid, dict)` / `get_pending_approval(aid)` / `is_approval_executed(aid)` / `mark_approval_executed(aid, result)` (ALL `ctx.state.*` methods are SYNCHRONOUS — NEVER use `await` on `ctx.state.*`!)\n"
             "- `ctx.state.get_kv(k, default)` / `set_kv(k, v)` (also synchronous, no `await`)\n"

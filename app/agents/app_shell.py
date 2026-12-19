@@ -276,6 +276,61 @@ class ProductContext:
                 raise ValueError(f"Tool '{tool_name}' missing required args: {missing}")
         return await self.world.call(tool_name, fitted)
 
+    async def fetch_order(self, *, order_id: str = "", customer: str = "") -> dict[str, Any] | None:
+        """Fetch an order record regardless of whether the world names the tool payments_get_order, payments_get, or orders_get."""
+        if order_id:
+            for tool_name in ("payments_get_order", "payments_get", "orders_get"):
+                if tool_name in self.tool_schemas:
+                    try:
+                        res = await self.call_tool(tool_name, {"order_id": order_id})
+                        if isinstance(res, dict) and res:
+                            return res.get("order") if isinstance(res.get("order"), dict) else res
+                    except Exception:
+                        pass
+        if customer and "payments_find_orders" in self.tool_schemas:
+            try:
+                res = await self.call_tool("payments_find_orders", {"customer": customer})
+                orders = res.get("orders") if isinstance(res, dict) else res
+                if isinstance(orders, list) and orders:
+                    if order_id:
+                        for o in orders:
+                            if isinstance(o, dict) and (o.get("order_id") == order_id or o.get("id") == order_id):
+                                return o
+                    return orders[0] if isinstance(orders[0], dict) else None
+            except Exception:
+                pass
+        return None
+
+    def order_cents(self, order: dict[str, Any] | None) -> int | None:
+        """Extract total integer cents from an order or sum its lines (handling list or dict shapes)."""
+        if not isinstance(order, dict):
+            return None
+        direct = extract_cents_from_record(order)
+        if direct is not None:
+            return direct
+        lines_raw = order.get("lines")
+        items: list[dict[str, Any]] = []
+        if isinstance(lines_raw, list):
+            items = [ln for ln in lines_raw if isinstance(ln, dict)]
+        elif isinstance(lines_raw, dict):
+            if isinstance(lines_raw.get("items"), list):
+                items = [ln for ln in lines_raw["items"] if isinstance(ln, dict)]
+            else:
+                items = [v for v in lines_raw.values() if isinstance(v, dict)]
+        total = 0
+        found = False
+        for ln in items:
+            c = extract_cents_from_record(ln)
+            if c is not None:
+                qty = ln.get("quantity") or ln.get("qty") or 1
+                try:
+                    qty_int = max(1, int(qty))
+                except Exception:
+                    qty_int = 1
+                total += c * qty_int if ("unit_price" in ln or "unit_price_cents" in ln) else c
+                found = True
+        return total if found else None
+
     async def extract_facts(
         self,
         *,
