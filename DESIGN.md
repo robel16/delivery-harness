@@ -28,6 +28,8 @@
   - `https://github.com/robel-delivery-bot/larkspur-pantry-prod-e232b8b2-01a28e83-5ad-checks`
   - `https://github.com/robel-delivery-bot/larkspur-pantry-prod-f1cc38b0-01a28f25-2cd-checks`
   - `https://github.com/robel-delivery-bot/larkspur-pantry-prod-e0dd378c-01a28f67-388-checks`
+  - `https://github.com/robel-delivery-bot/larkspur-pantry-prod-f000f112-01a2915d-176-checks`
+  - `https://github.com/robel-delivery-bot/larkspur-pantry-prod-25939f56-01a2918e-b8b-checks`
 - **Examiner (`IsolatedExaminer`):** reads ONLY `mold.json` + `tool_schemas` (never `domain_engine.py`), caches scenarios per `(product_id, version)`, tests every rule and safety trigger (running money-moving cases `k=3` times for determinism), and evaluates 5 syntactic mutants via [`mutants.py`](app/verification/mutants.py), saving coverage and mutation audits under [`verification/`](verification/).
 - Only sanitized `{failed_case_ids, sanitized_summary}` feeds back to `repair`.
 
