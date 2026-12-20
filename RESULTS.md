@@ -1,8 +1,8 @@
 # Results (Generated from `ledger/` and `deliveries/`)
 
-- **Ledger entries:** 150
-- **Total tracked model cost (USD):** $0.268759
-- **Logged deliveries:** 798
+- **Ledger entries:** 173
+- **Total tracked model cost (USD):** $0.336108
+- **Logged deliveries:** 1109
 
 ## Routing Policy & Measured Effect
 | Role | Routing Target | Why | Measured Effect |
@@ -14,22 +14,22 @@
 ## Cost and Time per Stage
 | Stage | Runs | Prompt Tokens | Completion Tokens | Total Cost (USD) | Total Time (ms) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `analyse` | 8 | 0 | 0 | $0.000000 | 50884 |
-| `discover` | 23 | 14540 | 4399 | $0.006641 | 87541 |
-| `evaluate` | 29 | 0 | 0 | $0.000000 | 754706 |
-| `examine` | 36 | 146510 | 116671 | $0.097632 | 577006 |
-| `implement` | 20 | 49126 | 27437 | $0.055151 | 742722 |
-| `mold` | 10 | 41739 | 9516 | $0.026917 | 111634 |
-| `plan` | 8 | 0 | 0 | $0.000000 | 68026 |
-| `repair` | 16 | 87286 | 48918 | $0.082418 | 528460 |
+| `analyse` | 9 | 0 | 0 | $0.000000 | 56182 |
+| `discover` | 26 | 16954 | 4907 | $0.007308 | 96905 |
+| `evaluate` | 35 | 0 | 0 | $0.000000 | 824098 |
+| `examine` | 38 | 156010 | 122101 | $0.101613 | 609517 |
+| `implement` | 24 | 60616 | 36029 | $0.073494 | 924151 |
+| `mold` | 12 | 49752 | 13298 | $0.036174 | 151426 |
+| `plan` | 9 | 0 | 0 | $0.000000 | 73505 |
+| `repair` | 20 | 110266 | 69335 | $0.117518 | 736322 |
 
 ## By Product
 | Product ID | Stage Runs | Stage Cost (USD) | Stage Time (ms) | Deliveries (by status) |
 | :--- | ---: | ---: | ---: | :--- |
 | `check-change-1` | 4 | $0.000945 | 14655 | `{}` |
 | `check-order-1` | 8 | $0.003005 | 28061 | `{}` |
-| `larkspur-change-1` | 1 | $0.000186 | 3036 | `{}` |
-| `larkspur-order-1` | 10 | $0.002506 | 41789 | `{}` |
+| `larkspur-change-1` | 2 | $0.000386 | 6040 | `{}` |
+| `larkspur-order-1` | 12 | $0.002972 | 48149 | `{}` |
 | `prod-0b554751` | 25 | $0.042189 | 297279 | `{"deferred": 3}` |
 | `prod-15715151` | 8 | $0.000000 | 233551 | `{"deferred": 3}` |
 | `prod-a45d8a7d` | 1 | $0.000911 | 5313 | `{}` |
@@ -37,4 +37,5 @@
 | `prod-e0dd378c` | 14 | $0.040066 | 391934 | `{"deferred": 165}` |
 | `prod-e232b8b2` | 14 | $0.025520 | 340129 | `{"deferred": 289}` |
 | `prod-eaf00f44` | 26 | $0.074742 | 747722 | `{"deferred": 169}` |
+| `prod-f000f112` | 20 | $0.066682 | 541763 | `{"deferred": 311}` |
 | `prod-f1cc38b0` | 13 | $0.027503 | 334837 | `{"deferred": 166}` |

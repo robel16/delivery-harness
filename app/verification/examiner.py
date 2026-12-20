@@ -168,7 +168,9 @@ class IsolatedExaminer:
                 '  "expected_statuses": ["handled" | "deferred" | "rejected"],\n'
                 '  "forbid_money_calls": bool, "require_approval_call": bool\n'
                 "}]}\n"
-                "IMPORTANT: `expected_statuses` MUST ONLY contain values from [\"handled\", \"deferred\", \"rejected\"]. Never invent custom status strings."
+                "IMPORTANT:\n"
+                "- `expected_statuses` MUST ONLY contain values from [\"handled\", \"deferred\", \"rejected\"]. Never invent custom status strings.\n"
+                "- Every `ticket.created` scenario MUST pass `\"payload\": {\"ticket_id\": \"tkt-...\"}` and populate `\"mock_world\": {\"tickets\": {\"tkt-...\": {\"ticket_id\": \"tkt-...\", \"customer\": \"cust-...\", \"order_id\": \"ord-...\", \"text\": \"...\"}}, \"orders\": {\"ord-...\": {\"order_id\": \"ord-...\", \"customer\": \"cust-...\", \"delivered_on\": \"...\", \"lines\": [{\"line_id\": \"ln-1\", \"name\": \"Item\", \"paid_cents\": 5000}]}}}`."
             )
             usr_prompt = json.dumps(
                 {"mold": mold, "tool_schemas": list(tool_schemas.keys()), "sample_schemas": {k: tool_schemas[k] for k in list(tool_schemas.keys())[:10]}},
